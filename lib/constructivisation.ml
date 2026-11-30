@@ -179,13 +179,23 @@ let replace_group_with_new_node (l : Syntax_node.t list)
 
 let replace_contexts (doc : Rocq_document.t) :
     (Transforming_step.t list, Error.t) result =
+  (* Some chapters define their own [Dim]. Keep the generated context from
+     shadowing that declaration. *)
+  let dimension_name =
+    if List.exists
+         (fun node -> Syntax_node.get_definition_name node = Some "Dim")
+         doc.elements
+    then "AmbientDim"
+    else "Dim"
+  in
   let* context_neutral_dimensionless_node =
     Syntax_node.syntax_node_of_string
-      "Context {Pred : predicates}\n\
+      (Printf.sprintf "Context {Pred : predicates}\n\
       \        {ITn  : independent_Tarski_neutral Pred}\n\
       \        {ES   : Eq_stability Pred ITn}\n\
-      \        {Dim  : dimension}\n\
-      \        {ITnD : independent_Tarski_nD Pred ITn (incr (incr Dim))}."
+      \        {%s  : dimension}\n\
+      \        {ITnD : independent_Tarski_nD Pred ITn (incr (incr %s))}."
+         dimension_name dimension_name)
       Code_point.dummy
   in
   (* and with dec_eq_point *)
@@ -201,12 +211,13 @@ let replace_contexts (doc : Rocq_document.t) :
 
   let* context_tarski_euclidean =
     Syntax_node.syntax_node_of_string
-      "Context {Pred : predicates}\n\
+      (Printf.sprintf "Context {Pred : predicates}\n\
       \        {ITn  : independent_Tarski_neutral Pred}\n\
       \        {ES   : Eq_stability Pred ITn}\n\
-      \        {Dim  : dimension}\n\
-      \        {ITnD : independent_Tarski_nD Pred ITn (incr (incr Dim))}\n\
+      \        {%s  : dimension}\n\
+      \        {ITnD : independent_Tarski_nD Pred ITn (incr (incr %s))}\n\
       \        {TE   : independent_Tarski_euclidean Pred ITn}."
+         dimension_name dimension_name)
       Code_point.dummy
   in
 
