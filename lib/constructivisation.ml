@@ -899,7 +899,7 @@ let constructivise_doc (doc : Rocq_document.t) :
                      List.exists
                        (String.equal proof_name_str)
                        Constructivisation_data.lemmas_to_remove
-                   then Some (remove_proof_steps proof)
+                   then Some (Proof.remove proof)
                    else None
                | None -> None)
              proofs
@@ -908,10 +908,8 @@ let constructivise_doc (doc : Rocq_document.t) :
 
   let stage_0 : stage =
     make_stage "stage0" (fun doc ->
-        let* proofs = Rocq_document.get_proofs doc in
-
-        let decidability_proofs : Proof.t list =
-          get_proofs_named proofs decidability_lemmas
+        let* decidability_proofs : Proof.t list =
+          Rocq_document.get_proofs_named doc decidability_lemmas
         in
 
         let* prove_decidability_proofs_steps =
@@ -968,6 +966,8 @@ let constructivise_doc (doc : Rocq_document.t) :
         in
 
         let definitions = definitions_of doc in
+
+        let* proofs = Rocq_document.get_proofs doc in
 
         let replace_or_by_constructive_or_in_proofs_steps =
           List.filter_map

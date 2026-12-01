@@ -222,10 +222,8 @@ let proof_replace_to_steps (orig_doc : Rocq_document.t) (pr : proof_replace) :
         name_refs
     in
 
-    let* orig_doc_proofs = Rocq_document.get_proofs orig_doc in
-
-    let previous_proofs =
-      get_proofs_named orig_doc_proofs previous_proof_names
+    let* previous_proofs =
+      Rocq_document.get_proofs_named orig_doc previous_proof_names
     in
     (* here the previous proofs are ordered so the last one is the anchor point *)
     let* anchor_node =
@@ -260,7 +258,7 @@ let proof_replace_to_steps (orig_doc : Rocq_document.t) (pr : proof_replace) :
       attach_after_anchor section_close.id pr_stability_hints
     in
 
-    let remove_original_proof_steps = remove_proof_steps replaced_proof in
+    let remove_original_proof_steps = Proof.remove replaced_proof in
 
     Ok
       (attach_new_require_steps @ aux_proofs_attach_steps
