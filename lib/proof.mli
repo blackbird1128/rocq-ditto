@@ -93,3 +93,5 @@ val of_nodes : Syntax_node.t list -> (t, Error.t) result
     as the proposition, and the remaining nodes are the proof steps. If the list
     made of less than two nodes, the first node can't open a proof or the last
     node isn't a valid proof end, return an error. *)
+
+val remove : t -> Transforming_step.t list

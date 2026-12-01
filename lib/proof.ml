@@ -152,3 +152,8 @@ let of_nodes (nodes : Syntax_node.t list) : (t, Error.t) result =
         ^ String.concat " " (List.map (fun node -> Syntax_node.repr node) nodes)
         ^ "]")
   | Some (opening, body, closing_node) -> make ~opening ~body ~closing_node
+
+(* TODO: Maybe remove isnt the best name since it emit transformation steps *)
+let remove (p : t) : Transforming_step.t list =
+  all_nodes p
+  |> List.map (fun (node : Syntax_node.t) -> Transforming_step.Remove node.id)
