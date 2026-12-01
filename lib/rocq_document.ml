@@ -49,6 +49,16 @@ let get_proofs (doc : t) : (Proof.t list, Error.t) result =
   in
   Ok (List.rev proofs)
 
+let get_proofs_named (doc : t) (names : string list) :
+    (Proof.t list, Error.t) result =
+  let* proofs = get_proofs doc in
+  Ok
+    (List.filter
+       (fun p ->
+         let name = Proof.get_proof_name p |> Option.map Names.Id.to_string in
+         List.exists (fun x -> Option.equal String.equal name (Some x)) names)
+       proofs)
+
 let range_contains_node (container : Syntax_node.t) (candidate : Syntax_node.t)
     : bool =
   Code_range.range_contains_other ~container:container.range candidate.range

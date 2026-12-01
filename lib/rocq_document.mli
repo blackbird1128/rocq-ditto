@@ -86,6 +86,8 @@ val get_proofs : t -> (Proof.t list, Error.t) result
     goes into proof mode and end by a node making the interpreter exit proof
     mode*)
 
+val get_proofs_named : t -> string list -> (Proof.t list, Error.t) result
+
 val get_ltac_outside_proofs : t -> (Syntax_node.t list, Error.t) result
 (** Extract Ltac nodes outside of proof blocks*)
 
