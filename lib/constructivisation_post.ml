@@ -260,11 +260,7 @@ let proof_replace_to_steps (orig_doc : Rocq_document.t) (pr : proof_replace) :
       attach_after_anchor section_close.id pr_stability_hints
     in
 
-    let remove_original_proof_steps =
-      List.map
-        (fun (n : Syntax_node.t) -> Remove n.id)
-        (Proof.all_nodes replaced_proof)
-    in
+    let remove_original_proof_steps = remove_proof_steps replaced_proof in
 
     Ok
       (attach_new_require_steps @ aux_proofs_attach_steps

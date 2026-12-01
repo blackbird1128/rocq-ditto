@@ -65,6 +65,8 @@ let generate_data_file ~io ~token:_ ~(doc : Doc.t) =
   let out_chan = open_out out_path in
   output_string out_chan
     "(* This file is generated. Do not edit by hand. *)\n\n";
+  write_ocaml_list out_chan "lemmas_to_remove"
+    [ "tarski_s_euclid_implies_playfair"; "par_dec_NID" ];
   write_ocaml_list out_chan "definitions_with_exists" definitions_with_exists;
   write_ocaml_list out_chan "decidability_lemmas"
     [

@@ -182,19 +182,21 @@ let replace_contexts (doc : Rocq_document.t) :
   (* Some chapters define their own [Dim]. Keep the generated context from
      shadowing that declaration. *)
   let dimension_name =
-    if List.exists
-         (fun node -> Syntax_node.get_definition_name node = Some "Dim")
-         doc.elements
+    if
+      List.exists
+        (fun node -> Syntax_node.get_definition_name node = Some "Dim")
+        doc.elements
     then "AmbientDim"
     else "Dim"
   in
   let* context_neutral_dimensionless_node =
     Syntax_node.syntax_node_of_string
-      (Printf.sprintf "Context {Pred : predicates}\n\
-      \        {ITn  : independent_Tarski_neutral Pred}\n\
-      \        {ES   : Eq_stability Pred ITn}\n\
-      \        {%s  : dimension}\n\
-      \        {ITnD : independent_Tarski_nD Pred ITn (incr (incr %s))}."
+      (Printf.sprintf
+         "Context {Pred : predicates}\n\
+         \        {ITn  : independent_Tarski_neutral Pred}\n\
+         \        {ES   : Eq_stability Pred ITn}\n\
+         \        {%s  : dimension}\n\
+         \        {ITnD : independent_Tarski_nD Pred ITn (incr (incr %s))}."
          dimension_name dimension_name)
       Code_point.dummy
   in
@@ -211,12 +213,13 @@ let replace_contexts (doc : Rocq_document.t) :
 
   let* context_tarski_euclidean =
     Syntax_node.syntax_node_of_string
-      (Printf.sprintf "Context {Pred : predicates}\n\
-      \        {ITn  : independent_Tarski_neutral Pred}\n\
-      \        {ES   : Eq_stability Pred ITn}\n\
-      \        {%s  : dimension}\n\
-      \        {ITnD : independent_Tarski_nD Pred ITn (incr (incr %s))}\n\
-      \        {TE   : independent_Tarski_euclidean Pred ITn}."
+      (Printf.sprintf
+         "Context {Pred : predicates}\n\
+         \        {ITn  : independent_Tarski_neutral Pred}\n\
+         \        {ES   : Eq_stability Pred ITn}\n\
+         \        {%s  : dimension}\n\
+         \        {ITnD : independent_Tarski_nD Pred ITn (incr (incr %s))}\n\
+         \        {TE   : independent_Tarski_euclidean Pred ITn}."
          dimension_name dimension_name)
       Code_point.dummy
   in
@@ -882,6 +885,27 @@ let constructivise_doc (doc : Rocq_document.t) :
     (* Require Geocoq.Constructive.Stable in the context for syntax_node_of_string ? this is a bit weird but for now, we need to inform Rocq of other export like this, this is not pure at all :[ *)
   in
 
+  let stage_remove_unused_proofs : stage =
+    make_stage "stage remove unused proofs" (fun doc ->
+        let* proofs = Rocq_document.get_proofs doc in
+        Ok
+          (List.filter_map
+             (fun proof ->
+               let proof_name_opt = Proof.get_proof_name proof in
+               match proof_name_opt with
+               | Some proof_name ->
+                   let proof_name_str = Names.Id.to_string proof_name in
+                   if
+                     List.exists
+                       (String.equal proof_name_str)
+                       Constructivisation_data.lemmas_to_remove
+                   then Some (remove_proof_steps proof)
+                   else None
+               | None -> None)
+             proofs
+          |> List.concat))
+  in
+
   let stage_0 : stage =
     make_stage "stage0" (fun doc ->
         let* proofs = Rocq_document.get_proofs doc in
@@ -1180,6 +1204,7 @@ let constructivise_doc (doc : Rocq_document.t) :
   let* _, steps =
     run_pipeline doc
       [
+        stage_remove_unused_proofs;
         stage_0;
         stage_beeson_bet;
         stage_remove_saccheri_hypotheses;

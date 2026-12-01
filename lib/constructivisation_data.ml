@@ -1,5 +1,11 @@
 (* This file is generated. Do not edit by hand. *)
 
+let lemmas_to_remove =
+  [
+    "tarski_s_euclid_implies_playfair";
+    "par_dec_NID";
+  ]
+
 let definitions_with_exists =
   [
     "Le";
@@ -444,4 +450,3 @@ let blacklisted_proofs =
     "col_par_projp2_eq";
     "col_2_par_projp2_cong";
   ]
-

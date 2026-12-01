@@ -41,3 +41,7 @@ let get_proofs_named (proofs : Proof.t list) (names : string list) :
       let name = Proof.get_proof_name p |> Option.map Names.Id.to_string in
       List.exists (fun x -> Option.equal String.equal name (Some x)) names)
     proofs
+
+let remove_proof_steps (proof: Proof.t) : Transforming_step.t list =
+  Proof.all_nodes proof |>
+  List.map (fun (node : Syntax_node.t) -> Transforming_step.Remove node.id)

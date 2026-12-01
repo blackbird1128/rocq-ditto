@@ -23,3 +23,4 @@ val attach_require_to_file :
   (Transforming_step.t list, Error.t) result
 
 val get_proofs_named : Proof.t list -> string list -> Proof.t list
+val remove_proof_steps : Proof.t -> Transforming_step.t list
