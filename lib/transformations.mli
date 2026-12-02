@@ -47,6 +47,9 @@ val explicit_fresh_variables :
 val rename_definition :
   Rocq_document.t -> (Transforming_step.t list, Error.t) result
 
+val remove_proofs_named :
+  string list -> Rocq_document.t -> (Transforming_step.t list, Error.t) result
+
 val remove_proof_with :
   Rocq_document.t -> Proof.t -> (Transforming_step.t list, Error.t) result
 

@@ -654,6 +654,31 @@ let rec get_oneliner (suffix : Syntax_node.t option)
           Ok (CAst.make (Ltac_plugin.Tacexpr.TacThens (new_x_raw_expr, mapped)))
       )
 
+let remove_proofs_named (proof_names : string list) (doc : Rocq_document.t) :
+    (Transforming_step.t list, Error.t) result =
+  let proof_name_qualids = List.map Libnames.qualid_of_string proof_names in
+
+  let* proofs_named = Rocq_document.get_proofs_named doc proof_names in
+
+  let hints_mentioning_proofs =
+    List.filter_map
+      (fun node ->
+        if
+          List.exists
+            (fun lemma -> Syntax_node.hint_containing_lemma lemma node)
+            proof_name_qualids
+        then Some node
+        else None)
+      doc.elements
+  in
+
+  let remove_proofs_steps = List.concat_map Proof.remove proofs_named in
+  let remove_hint_steps =
+    List.map (fun x -> Transforming_step.Remove x.id) hints_mentioning_proofs
+  in
+
+  Ok (remove_proofs_steps @ remove_hint_steps)
+
 type rename = {
   old_name : string; [@key "old"]
   new_name : string; [@key "new"]
