@@ -192,6 +192,9 @@ val get_raw_tactic_expr : t -> Ltac_plugin.Tacexpr.raw_tactic_expr option
 val get_raw_atomic_tactic_expr :
   t -> Ltac_plugin.Tacexpr.raw_atomic_tactic_expr option
 
+val require_raw_tactic_expr :
+  t -> (Ltac_plugin.Tacexpr.raw_tactic_expr, Error.t) result
+
 val get_tacdef_bodies : t -> Ltac_plugin.Tacexpr.tacdef_body list option
 
 val string_to_raw_tactic_expr :

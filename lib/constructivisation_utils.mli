@@ -21,3 +21,6 @@ val attach_require_to_file :
   require_text:string ->
   string ->
   (Transforming_step.t list, Error.t) result
+
+val is_conclusion_coplanar : Proof.t -> bool
+val is_intros_then_starts_with_exists : Syntax_node.t -> bool

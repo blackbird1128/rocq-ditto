@@ -33,3 +33,32 @@ let attach_require_to_file (doc : Rocq_document.t) ~(require_text : string)
   in
   attach_node_after_pred_in_file doc require_node filename ~reverse:true
     Syntax_node.is_require
+
+let is_conclusion_coplanar (p : Proof.t) : bool =
+  let statement_opt = Proof.get_constr_expr p in
+  match statement_opt with
+  | Some statement -> (
+      let conclusion_opt = Constrexpr_utils.get_conclusion statement in
+      match conclusion_opt with
+      | Some conclusion ->
+          Constrexpr_utils.is_constrexpr_c_app_named conclusion "Coplanar"
+      | None -> false)
+  | None -> false
+
+let is_intros_then_starts_with_exists (node : Syntax_node.t) : bool =
+  match Syntax_node.split_tac_then_node node with
+  | Ok (init_a, rest) ->
+      let b =
+        match Syntax_node.split_tac_then_node init_a with
+        | Ok (_, b) -> b
+        | Error _ -> rest
+      in
+
+      let a =
+        match Syntax_node.split_tac_then_node init_a with
+        | Ok (a_split, _rest) -> a_split
+        | Error _ -> init_a
+      in
+
+      Syntax_node.is_intros a && Syntax_node.is_exists b
+  | Error _ -> false

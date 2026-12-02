@@ -268,6 +268,23 @@ let proof_replace_to_steps (orig_doc : Rocq_document.t) (pr : proof_replace) :
 
 let constructivisation_post (doc : Rocq_document.t) :
     (Transforming_step.t list, Error.t) result =
+  (* let* proofs = Rocq_document.get_proofs doc in *)
+  (* let coplanar_conclusion_proofs = List.filter is_conclusion_coplanar proofs in *)
+
+  (* List.iter *)
+  (*   (fun (p : Proof.t) -> *)
+  (*     Printf.eprintf "proof ending in coplanar: %s\n" *)
+  (*       (Syntax_node.repr p.opening)) *)
+  (*   coplanar_conclusion_proofs; *)
+  let intros_then_exists_nodes =
+    List.filter is_intros_then_starts_with_exists doc.elements
+  in
+
+  List.iter
+    (fun (node : Syntax_node.t) ->
+      Printf.eprintf "%s\n" (Syntax_node.repr node))
+    intros_then_exists_nodes;
+
   let sym_point_replace =
     {
       proof_filename = "Ch07_midpoint.v";
