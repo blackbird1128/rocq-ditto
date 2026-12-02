@@ -132,6 +132,20 @@ let map_result (f : 'a -> ('b, 'e) result) (l : 'a list) : ('b list, 'e) result
   in
   aux [] l
 
+let exists_result (p : 'a -> (bool, 'e) result) (l : 'a list) :
+    (bool, 'e) result =
+  let rec aux = function
+    | [] -> Ok false
+    | x :: tail -> (
+        let p_res = p x in
+        match p_res with
+        | Ok b when b -> Ok b
+        | Error err -> Error err
+        | Ok _ -> aux tail)
+    (* b is false here *)
+  in
+  aux l
+
 let filter_result (p : 'a -> (bool, 'e) result) (l : 'a list) :
     ('a list, 'e) result =
   let rec aux acc = function
