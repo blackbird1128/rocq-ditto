@@ -129,3 +129,12 @@ let map_exists_constr_expr
         |> CAst.make ?loc:tacexpr.loc
       else tacexpr
   | _ -> tacexpr
+
+let split_tac_then (tacexpr : Ltac_plugin.Tacexpr.raw_tactic_expr) :
+    ( Ltac_plugin.Tacexpr.raw_tactic_expr * Ltac_plugin.Tacexpr.raw_tactic_expr,
+      Error.t )
+    result =
+  let open Ltac_plugin.Tacexpr in
+  match tacexpr.v with
+  | TacThen (a, b) -> Ok (a, b)
+  | _ -> Error.string_to_or_error "Expected a TacThen"

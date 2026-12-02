@@ -214,3 +214,5 @@ val apply_tac_then :
 
 val apply_tac_thens :
   t -> t list -> ?start_point:Code_point.t -> unit -> (t, Error.t) result
+
+val split_tac_then_node : t -> (t * t, Error.t) result

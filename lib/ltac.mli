@@ -27,3 +27,9 @@ val map_exists_constr_expr :
   (Constrexpr.constr_expr -> Constrexpr.constr_expr) ->
   Ltac_plugin.Tacexpr.raw_tactic_expr ->
   Ltac_plugin.Tacexpr.raw_tactic_expr
+
+val split_tac_then :
+  Ltac_plugin.Tacexpr.raw_tactic_expr ->
+  ( Ltac_plugin.Tacexpr.raw_tactic_expr * Ltac_plugin.Tacexpr.raw_tactic_expr,
+    Error.t )
+  result

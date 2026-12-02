@@ -741,6 +741,24 @@ let apply_tac_then (a : t) (b : t) ?(start_point : Code_point.t = a.range.start)
 
   Ok (ltac_command_to_syntax_node cmd_a_then_b start_point)
 
+let split_tac_then_node (node : t) : (t * t, Error.t) result =
+  let* command_node = require_ltac_command node in
+  match command_node.selector with
+  | Some _ ->
+      Error.string_to_or_error
+        "Splitting a TacThen with a selector is not supported"
+  | None ->
+      let* tac_a, tac_b = Ltac.split_tac_then command_node.raw_tactic_expr in
+      let tac_a_command = { command_node with raw_tactic_expr = tac_a } in
+      let tac_b_command = { command_node with raw_tactic_expr = tac_b } in
+      let tac_a_node =
+        ltac_command_to_syntax_node tac_a_command Code_point.dummy
+      in
+      let tac_b_node =
+        ltac_command_to_syntax_node tac_b_command Code_point.dummy
+      in
+      Ok (tac_a_node, tac_b_node)
+
 let can_open_proof (x : t) : bool =
   is_proof_start x || is_definition_with_proof x
   || (is_instance_start x && not (is_program_instance_start x))
