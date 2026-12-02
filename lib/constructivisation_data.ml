@@ -3,7 +3,20 @@
 let lemmas_to_remove =
   [
     "tarski_s_euclid_implies_playfair";
-    "par_dec_NID";
+    "ex_sym";
+    "bet_cong3";
+    "inter_sym";
+    "par_cong_cop";
+    "not_par_pars_not_cong";
+    "par_ts_same_dir";
+    "same_dir_ts";
+    "projp_project_to_perp";
+    "midpoint_preserves_image";
+    "cong_perp_conga";
+    "sum_iff_cong";
+    "cong2_lea__le";
+    "pythagoras_acute";
+    "inter_circle";
   ]
 
 let definitions_with_exists =
@@ -129,6 +142,7 @@ let decidability_lemmas =
     "same_dir_dec";
     "cop_dec";
     "inter_dec";
+    "par_dec_NID";
   ]
 
 let blacklisted_proofs =
