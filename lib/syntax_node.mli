@@ -127,6 +127,11 @@ val is_context : t -> bool
 val is_require : t -> bool
 (** [is_require x] check if [x] is the Require command. *)
 
+val is_hint : t -> bool
+(** [is_hint x] check if [x] is a Hint command. *)
+
+val hint_containing_lemma : Libnames.qualid -> t -> bool
+
 val is_proof_intro_or_end : t -> bool
 (** [is_proof_intro_or_end x] check if [x] is an intro of a proof or an end of a
     proof, meaning if it's either a a sentence starting with: Theorem | Lemma |

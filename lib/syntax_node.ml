@@ -324,6 +324,56 @@ let is_context (x : t) : bool =
 let is_require (x : t) : bool =
   match synterp_expr x with Some (VernacRequire _) -> true | _ -> false
 
+let is_hint (x : t) : bool =
+  match synpure_expr x with Some (VernacHints _) -> true | _ -> false
+
+(* HACK: this is a skeleton for now, fill at some point *)
+let hint_info_expr_contains_lemma (_lemma_name : Libnames.qualid)
+    (x : hint_info_expr) =
+  match x with _ -> false
+
+let hint_transparency_target_contains_lemma (lemma_name : Libnames.qualid)
+    (x : Libnames.qualid Hints.hints_transparency_target) : bool =
+  match x with
+  | Hints.HintsVariables -> false
+  | Hints.HintsConstants -> false
+  | Hints.HintsProjections -> false
+  | Hints.HintsReferences qualids ->
+      List.exists (Libnames.qualid_eq lemma_name) qualids
+
+let reference_or_constr_contains_lemma (lemma_name : Libnames.qualid)
+    (x : reference_or_constr) : bool =
+  match x with
+  | HintsReference qualid -> Libnames.qualid_eq lemma_name qualid
+  | HintsConstr _ ->
+      false (* HACK: we should probably complete this path at some point *)
+
+let hints_expr_contains_lemma (lemma_name : Libnames.qualid) (x : hints_expr) :
+    bool =
+  match x with
+  | HintsResolve resolve_list ->
+      List.exists
+        (fun (hint_info_expr, _, ref_or_constr) ->
+          hint_info_expr_contains_lemma lemma_name hint_info_expr
+          || reference_or_constr_contains_lemma lemma_name ref_or_constr)
+        resolve_list
+  | HintsResolveIFF (_, _, _) -> false
+  | HintsImmediate ref_or_constr_list ->
+      List.exists
+        (reference_or_constr_contains_lemma lemma_name)
+        ref_or_constr_list
+  | HintsUnfold qualids -> List.exists (Libnames.qualid_eq lemma_name) qualids
+  | HintsTransparency (hint_trans_target, _) ->
+      hint_transparency_target_contains_lemma lemma_name hint_trans_target
+  | HintsMode (qualid, _) -> Libnames.qualid_eq lemma_name qualid
+  | HintsConstructors _ -> false
+  | HintsExtern (_, _, _) -> false
+
+let hint_containing_lemma (lemma_name : Libnames.qualid) (x : t) : bool =
+  match synpure_expr x with
+  | Some (VernacHints (_, hints)) -> hints_expr_contains_lemma lemma_name hints
+  | _ -> false
+
 let is_function_start (x : t) : bool =
   match synterp_expr x with
   | Some (VernacExtend (ext, _)) ->
