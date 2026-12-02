@@ -645,6 +645,17 @@ let is_auto (x : t) : bool =
   | Some actual, Some expected -> Names.KerName.equal actual expected
   | _ -> false
 
+let exists_alias_kername : Names.KerName.t option Lazy.t =
+  lazy
+    (match syntax_node_of_string "exists X." Code_point.dummy with
+    | Ok node -> get_alias_kername node
+    | Error _ -> None)
+
+let is_exists (x : t) : bool =
+  match (get_alias_kername x, Lazy.force exists_alias_kername) with
+  | Some actual, Some expected -> Names.KerName.equal actual expected
+  | _ -> false
+
 let is_assumption (x : t) : bool =
   match get_raw_tactic_expr_view x with
   | Some (Ltac_plugin.Tacexpr.TacArg (TacCall call)) ->
