@@ -1116,6 +1116,36 @@ let test_not_is_auto_composed (_ : Doc.t) () : unit =
     "auto composed with other nodes should not be detected by is_auto" false
     (Syntax_node.is_auto (node "auto; easy."))
 
+let test_is_exists_simple (_ : Doc.t) () : unit =
+  Alcotest.(check bool)
+    "exists X. should be detected by is_exists" true
+    (Syntax_node.is_exists (node "exists X."))
+
+let test_not_is_exists_eexists (_ : Doc.t) () : unit =
+  Alcotest.(check bool)
+    "eexists X. should not be detected by is_exists" false
+    (Syntax_node.is_exists (node "eexists X."))
+
+let test_is_intros_simple (_ : Doc.t) () : unit =
+  Alcotest.(check bool)
+    "intros. should be detected by is_intros" true
+    (Syntax_node.is_intros (node "intros."))
+
+let test_is_intros_with_params (_ : Doc.t) () : unit =
+  Alcotest.(check bool)
+    "intros A B C. should be detected by is_intros" true
+    (Syntax_node.is_intros (node "intros A B C."))
+
+let test_is_intros_with_intro_pattern (_ : Doc.t) () : unit =
+  Alcotest.(check bool)
+    "intros [A | B]. should be detected by is_intros" true
+    (Syntax_node.is_intros (node "intros [ A | B]."))
+
+let test_is_intros_with_nested_intro_pattern (_ : Doc.t) () : unit =
+  Alcotest.(check bool)
+    "intros A B C [D | E ]. should be detected by is_intros" true
+    (Syntax_node.is_intros (node "intros A B C [D | E]."))
+
 let test_add_proof_node_simple_proof (doc : Doc.t) () : unit =
   test_proof_transformation doc Transformations.add_proof_node_if_missing ()
 
@@ -1661,6 +1691,26 @@ let setup_test_table table (doc : Doc.t) =
   Hashtbl.add table "test_dummy.v"
     (create_fixed_test "Check that is_auto doesn't detect composed auto"
        test_not_is_auto_composed doc);
+
+  Hashtbl.add table "test_dummy.v"
+    (create_fixed_test "Check if is_exists detect \"exists X.\""
+       test_is_exists_simple doc);
+  Hashtbl.add table "test_dummy.v"
+    (create_fixed_test "Check that is_exists doesn't detect eexists"
+       test_not_is_exists_eexists doc);
+
+  Hashtbl.add table "test_dummy.v"
+    (create_fixed_test "Check that is_intros detect \"intros.\""
+       test_is_intros_simple doc);
+  Hashtbl.add table "test_dummy.v"
+    (create_fixed_test "Check that is_intros detect \"intros A B C.\""
+       test_is_intros_with_params doc);
+  Hashtbl.add table "test_dummy.v"
+    (create_fixed_test "Check that is_intros detect \"intros [A | B].\""
+       test_is_intros_with_intro_pattern doc);
+  Hashtbl.add table "test_dummy.v"
+    (create_fixed_test "Check that is_intros detect \"intros A B C [D | E].\""
+       test_is_intros_with_nested_intro_pattern doc);
 
   Hashtbl.add table "test_dummy.v"
     (create_fixed_test "Check if reformat keep the same id"
