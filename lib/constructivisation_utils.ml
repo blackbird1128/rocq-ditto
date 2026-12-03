@@ -1,5 +1,55 @@
 (* Ugly, temporary module, but ho well *)
 
+type constructive_tactic_kind =
+  | Inner_pasch_full
+  | Inner_pasch_partial
+  | Segment_construction
+  | Eq_Dec_Points
+  | DestructC_with_args
+  | DestructC_no_args
+  | ElimC_no_args
+  | ApplyC
+  | EapplyC
+[@@deriving enum]
+
+let all_constructive_tactic_kinds =
+  List.init
+    (max_constructive_tactic_kind - min_constructive_tactic_kind + 1)
+    (fun i ->
+      constructive_tactic_kind_of_enum (i + min_constructive_tactic_kind))
+  |> List.map Option.get
+(* TODO factor construction with cli.ml *)
+
+let dummy_tactic_for_kind = function
+  | Inner_pasch_full -> "destructC (by_inner_pasch A B C D X X X) as [I []]."
+  | Inner_pasch_partial -> "destructC (by_inner_pasch A B C D X) as [I []]."
+  | Segment_construction ->
+      "destructC (by_segment_construction A B C D) as [I []]."
+  | Eq_Dec_Points -> "destructC (by_eq_dec_points B C)."
+  | DestructC_no_args -> "destructC H."
+  | DestructC_with_args -> "destructC H as [HL|HR]."
+  | ElimC_no_args -> "elimC H."
+  | ApplyC -> "applyC (lower_dim)."
+  | EapplyC -> "eapplyC (lower_dim)."
+
+let compute_alias_kername (k : constructive_tactic_kind) :
+    Names.KerName.t option =
+  let s = dummy_tactic_for_kind k in
+  match Syntax_node.string_to_raw_tactic_expr s with
+  | Error _ -> None
+  | Ok raw -> Ltac.get_alias_kername raw
+
+let alias_kername_cache :
+    (constructive_tactic_kind * Names.KerName.t option Lazy.t) list =
+  List.map
+    (fun kind -> (kind, lazy (compute_alias_kername kind)))
+    all_constructive_tactic_kinds
+
+let get_alias_kn (kind : constructive_tactic_kind) : Names.KerName.t option =
+  match List.assoc_opt kind alias_kername_cache with
+  | Some cached -> Lazy.force cached
+  | None -> None
+
 let attach_node_after_pred (doc : Rocq_document.t) (node : Syntax_node.t)
     ?(reverse = false) (pred : Syntax_node.t -> bool) :
     (Transforming_step.t list, Error.t) result =
@@ -33,6 +83,66 @@ let attach_require_to_file (doc : Rocq_document.t) ~(require_text : string)
   in
   attach_node_after_pred_in_file doc require_node filename ~reverse:true
     Syntax_node.is_require
+
+let raw_genarg_from_intro_pattern
+    (pattern : Constrexpr.constr_expr Tactypes.or_and_intro_pattern_expr CAst.t)
+    : Genarg.raw_generic_argument =
+  let intro_pattern_action_expr = Tactypes.IntroOrAndPattern pattern.v in
+  let intro_pattern_expr =
+    Tactypes.IntroAction intro_pattern_action_expr |> CAst.make
+  in
+
+  Raw_gen_args_converter.raw_generic_argument_of_intro_pattern
+    intro_pattern_expr
+
+let raw_genarg_from_lident (ident : Names.lident) : Genarg.raw_generic_argument
+    =
+  let ident_constrexpr =
+    Constrexpr.CRef (Libnames.qualid_of_lident ident, None) |> CAst.make
+  in
+  Raw_gen_args_converter.raw_generic_argument_of_open_constr ident_constrexpr
+
+let make_destructC
+    ?(intro_pattern :
+       Constrexpr.constr_expr Tactypes.or_and_intro_pattern_expr CAst.t option)
+    (destruct_target : Genarg.raw_generic_argument) :
+    Ltac_plugin.Tacexpr.raw_tactic_expr =
+  match intro_pattern with
+  | Some intro_pattern ->
+      let intro_pattern_arg = raw_genarg_from_intro_pattern intro_pattern in
+      let kername = get_alias_kn DestructC_with_args |> Option.get in
+      Ltac.make_alias_kername kername [ destruct_target; intro_pattern_arg ]
+  | None ->
+      let kername = get_alias_kn DestructC_no_args |> Option.get in
+      Ltac.make_alias_kername kername [ destruct_target ]
+
+let get_intros_cons_kername (arity : int) : Names.KerName.t option =
+  let arity_as_params = String.concat " " (List.init arity (fun _ -> "A")) in
+  let intros_cons_repr = "introsC " ^ arity_as_params ^ "." in
+
+  match Syntax_node.string_to_raw_tactic_expr intros_cons_repr with
+  | Error _ -> None
+  | Ok raw -> Ltac.get_alias_kername raw
+
+let make_introsC
+    (patterns : Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t list)
+    : Ltac_plugin.Tacexpr.raw_tactic_expr option =
+  let arity =
+    match patterns with
+    | [ { v = Tactypes.IntroForthcoming false; _ } ] -> 0
+    | _ -> List.length patterns
+  in
+  (* annoyingly, "intros." is parsed as a list with a single argument: Tactypes.IntroForthcoming false *)
+  match get_intros_cons_kername arity with
+  | Some intros_kername ->
+      if arity > 0 then
+        let mapped_args =
+          List.map Raw_gen_args_converter.raw_generic_argument_of_intro_pattern
+            patterns
+        in
+        Some (Ltac.make_alias_kername intros_kername mapped_args)
+      else Some (Ltac.make_alias_kername intros_kername [])
+  | None -> None
 
 let is_conclusion_coplanar (p : Proof.t) : bool =
   let statement_opt = Proof.get_constr_expr p in

@@ -1,3 +1,33 @@
+type constructive_tactic_kind =
+  | Inner_pasch_full
+  | Inner_pasch_partial
+  | Segment_construction
+  | Eq_Dec_Points
+  | DestructC_with_args
+  | DestructC_no_args
+  | ElimC_no_args
+  | ApplyC
+  | EapplyC
+[@@deriving enum]
+
+val get_alias_kn : constructive_tactic_kind -> Names.KerName.t option
+
+val raw_genarg_from_intro_pattern :
+  Constrexpr.constr_expr Tactypes.or_and_intro_pattern_expr CAst.t ->
+  Genarg.raw_generic_argument
+
+val raw_genarg_from_lident : Names.lident -> Genarg.raw_generic_argument
+
+val make_destructC :
+  ?intro_pattern:
+    Constrexpr.constr_expr Tactypes.or_and_intro_pattern_expr CAst.t ->
+  Genarg.raw_generic_argument ->
+  Ltac_plugin.Tacexpr.raw_tactic_expr
+
+val make_introsC :
+  Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t list ->
+  Ltac_plugin.Tacexpr.raw_tactic_expr option
+
 val attach_node_after_pred :
   Rocq_document.t ->
   Syntax_node.t ->
