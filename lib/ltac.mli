@@ -7,6 +7,10 @@ val get_raw_atomic_tactic_expr :
   Tacexpr.raw_tactic_expr -> Tacexpr.raw_atomic_tactic_expr option
 
 val get_alias_kername : Tacexpr.raw_tactic_expr -> Names.KerName.t option
+
+val make_alias_kername :
+  Names.KerName.t -> Genarg.raw_generic_argument list -> Tacexpr.raw_tactic_expr
+
 val string_of_raw_tactic : Tacexpr.raw_tactic_expr -> string
 
 val get_tac_generic_genarg :

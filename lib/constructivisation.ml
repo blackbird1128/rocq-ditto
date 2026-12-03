@@ -504,14 +504,6 @@ let get_alias_kn (kind : constructive_tactic_kind) : Names.KerName.t option =
   | Some cached -> Lazy.force cached
   | None -> None
 
-let make_alias (kername : Names.KerName.t)
-    (args : Genarg.raw_generic_argument list) :
-    Ltac_plugin.Tacexpr.raw_tactic_expr =
-  let gen_tactic_args =
-    List.map (fun x -> Ltac_plugin.Tacexpr.TacGeneric (None, x)) args
-  in
-  Ltac_plugin.Tacexpr.TacAlias (kername, gen_tactic_args) |> CAst.make
-
 let replace_elim_with_elimC (x : Ltac_plugin.Tacexpr.raw_tactic_expr) :
     Ltac_plugin.Tacexpr.raw_tactic_expr =
   match x.v with
@@ -524,7 +516,7 @@ let replace_elim_with_elimC (x : Ltac_plugin.Tacexpr.raw_tactic_expr) :
       in
 
       let kername = get_alias_kn ElimC_no_args |> Option.get in
-      make_alias kername [ open_constr_arg ]
+      Ltac.make_alias_kername kername [ open_constr_arg ]
   | _ -> x
 
 let replace_apply_by_applyC (x : Ltac_plugin.Tacexpr.raw_tactic_expr) :
@@ -554,7 +546,7 @@ let replace_apply_by_applyC (x : Ltac_plugin.Tacexpr.raw_tactic_expr) :
           Raw_gen_args_converter.raw_generic_argument_of_open_constr
             renamed_fun_constrexpr
         in
-        make_alias kername [ open_constr_arg ]
+        Ltac.make_alias_kername kername [ open_constr_arg ]
       else x
   | _ -> x
 
@@ -648,9 +640,10 @@ let replace_destruct_fun_with_destructC
                       raw_genarg_from_intro_pattern intro_or_and_pattern
                     in
 
-                    make_alias kername (fun_args @ [ intro_pattern_arg ])
+                    Ltac.make_alias_kername kername
+                      (fun_args @ [ intro_pattern_arg ])
                 | _, None ->
-                    make_alias kername
+                    Ltac.make_alias_kername kername
                       [
                         constrexpr
                         |> Raw_gen_args_converter
@@ -712,8 +705,8 @@ let replace_intros_by_intros_cons (x : Ltac_plugin.Tacexpr.raw_tactic_expr) :
                 Raw_gen_args_converter.raw_generic_argument_of_intro_pattern
                 pattern_list
             in
-            make_alias intros_kername mapped_args
-          else make_alias intros_kername []
+            Ltac.make_alias_kername intros_kername mapped_args
+          else Ltac.make_alias_kername intros_kername []
       | None ->
           let tactic_string = Ltac.string_of_raw_tactic x in
           Printf.eprintf "Pattern of length %d not handled for:\n%s" arity

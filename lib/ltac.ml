@@ -32,6 +32,13 @@ let get_raw_atomic_tactic_expr (t : Tacexpr.raw_tactic_expr) :
 let get_alias_kername (t : Tacexpr.raw_tactic_expr) : Names.KerName.t option =
   match t.v with TacAlias (kn, _args) -> Some kn | _ -> None
 
+let make_alias_kername (kername : Names.KerName.t)
+    (args : Genarg.raw_generic_argument list) : Tacexpr.raw_tactic_expr =
+  let gen_tactic_args =
+    List.map (fun x -> Ltac_plugin.Tacexpr.TacGeneric (None, x)) args
+  in
+  Ltac_plugin.Tacexpr.TacAlias (kername, gen_tactic_args) |> CAst.make
+
 let string_of_raw_tactic (tac : Ltac_plugin.Tacexpr.raw_tactic_expr) : string =
   let env = Global.env () in
   let evd = Evd.from_env env in
