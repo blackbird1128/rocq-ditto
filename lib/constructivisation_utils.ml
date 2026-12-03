@@ -190,3 +190,16 @@ let get_first_and_next (node : Syntax_node.t) :
       in
       Some (a, b)
   | Error _ -> None
+
+let get_first_two_and_rest (node : Syntax_node.t) :
+    (Syntax_node.t * Syntax_node.t * Syntax_node.t) option =
+  let split = Syntax_node.split_tac_then_node in
+  match split node with
+  | Error _ -> None
+  | Ok (left, right) -> (
+      match split left with
+      | Ok (a, b) -> Some (a, b, right)
+      | Error _ -> (
+          match split right with
+          | Ok (b, c) -> Some (left, b, c)
+          | Error _ -> None))
