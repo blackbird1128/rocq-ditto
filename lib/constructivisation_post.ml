@@ -266,6 +266,73 @@ let proof_replace_to_steps (orig_doc : Rocq_document.t) (pr : proof_replace) :
      @ remove_original_proof_steps @ hints_attach_steps)
   else Ok []
 
+let extract_witness (witness_binding : Constrexpr.constr_expr Tactypes.bindings)
+    : (Constrexpr.constr_expr, Error.t) result =
+  match witness_binding with
+  | Tactypes.ImplicitBindings [ binding ] -> Ok binding
+  | Tactypes.ImplicitBindings _ ->
+      Error.string_to_or_error "HACK: More than one binding not supported"
+  | Tactypes.ExplicitBindings _ ->
+      Error.string_to_or_error "HACK: Not supported yet"
+  | Tactypes.NoBindings -> Error.string_to_or_error "Expected a binding"
+
+let split_and_or_intro_pattern
+    (pattern : Constrexpr.constr_expr Tactypes.or_and_intro_pattern_expr) :
+    (Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t
+    * Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t)
+    option =
+  match pattern with
+  | Tactypes.IntroOrPattern _ -> None
+  | Tactypes.IntroAndPattern [ a; b ] -> Some (a, b)
+  | _ -> None
+
+let split_intro_action
+    (action_pattern : Constrexpr.constr_expr Tactypes.intro_pattern_action_expr)
+    :
+    (Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t
+    * Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t)
+    option =
+  match action_pattern with
+  | Tactypes.IntroWildcard -> None
+  | Tactypes.IntroOrAndPattern or_and_pattern ->
+      split_and_or_intro_pattern or_and_pattern
+  | Tactypes.IntroInjection _ -> None
+  | Tactypes.IntroApplyOn (_, _) -> None
+  | Tactypes.IntroRewrite _ -> None
+
+let split_intro_pattern
+    (pattern : Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t) :
+    (Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t
+    * Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t)
+    option =
+  match pattern.v with
+  | Tactypes.IntroForthcoming _ -> None
+  | Tactypes.IntroNaming _ -> None
+  | Tactypes.IntroAction intro_action_pattern ->
+      split_intro_action intro_action_pattern
+
+(* HACK; for now, assume that the split is at the end *)
+(* let split_intros_and (node : Syntax_node.t) : *)
+(*       (Syntax_node.t * Syntax_node.t) option = *)
+
+(*   match Syntax_node.get_raw_atomic_tactic_expr node with *)
+(*   | Some (Ltac_plugin.Tacexpr.TacIntroPattern (b, intro_patterns)) -> ( *)
+(*       match List_utils.split_last intro_patterns with *)
+(*       | Some (vars, destruct_pattern) -> *)
+(*          ( *)
+(*            match split_intro_pattern destruct_pattern with *)
+(*            | Some (split_a,split_b) -> *)
+(*               let first_node_patterns = vars @ [split_a] in *)
+(*               let second_node_patterns = split_b in  *)
+
+(*            | None -> None *)
+
+(*          ) *)
+
+(*       | _ -> None) *)
+
+(*       | _ -> None) *)
+
 let constructivisation_post (doc : Rocq_document.t) :
     (Transforming_step.t list, Error.t) result =
   (* let* proofs = Rocq_document.get_proofs doc in *)
@@ -277,14 +344,41 @@ let constructivisation_post (doc : Rocq_document.t) :
   (*       (Syntax_node.repr p.opening)) *)
   (*   coplanar_conclusion_proofs; *)
   let intros_then_exists_nodes =
-    List.filter is_intros_then_starts_with_exists doc.elements
+    List.filter_map
+      (fun node ->
+        match get_first_and_next node with
+        | Some (first, second)
+          when Syntax_node.is_intros first && Syntax_node.is_exists second ->
+            Some (first, second)
+        | _ -> None)
+      doc.elements
+  in
+
+  let* exists_witnesses =
+    List_utils.map_result
+      (fun (_, exists_node) ->
+        match Syntax_node.get_exists_witnesses exists_node with
+        | Ok [ witness ] -> Ok witness
+        | Ok _ -> Error.string_to_or_error "Got more than one witness"
+        | Error err -> Error err)
+      intros_then_exists_nodes
   in
 
   List.iter
-    (fun (node : Syntax_node.t) ->
-      Printf.eprintf "%s\n" (Syntax_node.repr node))
-    intros_then_exists_nodes;
+    (fun witness ->
+      let witness_constr = extract_witness witness in
+      match witness_constr with
+      | Ok constr ->
+          Printf.eprintf "witname: %s\n"
+            (Constrexpr_utils.constrexpr_to_string constr)
+      | Error err -> Printf.eprintf "%s\n" (Error.to_string_hum err))
+    exists_witnesses;
 
+  List.iter
+    (fun (intros_node, exists_node) ->
+      Printf.eprintf "intros node: %s\n" (Syntax_node.repr intros_node);
+      Printf.eprintf "exists node: %s\n" (Syntax_node.repr exists_node))
+    intros_then_exists_nodes;
   let sym_point_replace =
     {
       proof_filename = "Ch07_midpoint.v";
