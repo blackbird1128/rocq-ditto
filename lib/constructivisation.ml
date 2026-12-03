@@ -407,9 +407,15 @@ let replace_decompose_or_with_decompose_stab_or
       in
 
       let sorted_args_str = Option.map (List.sort String.compare) args_str in
-
-      match sorted_args_str with
-      | Some [ "or" ] ->
+      let replacement_tactic =
+        match sorted_args_str with
+        | Some [ "or" ] -> Some "decompose_stab_or"
+        | Some [ "and"; "or" ] -> Some "decompose_stab_or_and"
+        | _ -> None
+      in
+      match replacement_tactic with
+      | None -> x
+      | Some tactic_name ->
           let hypothesis_genarg =
             Ltac.get_tac_generic_genarg hypothesis |> Option.get
           in
@@ -418,32 +424,9 @@ let replace_decompose_or_with_decompose_stab_or
               hypothesis_genarg
             |> Option.get |> constrexpr_to_string
           in
-
-          let decompose_stab_or_raw_tac_expr =
-            Syntax_node.string_to_raw_tactic_expr
-              ("decompose_stab_or " ^ hypothesis_str ^ ".")
-            |> Result.get_ok
-          in
-
-          decompose_stab_or_raw_tac_expr
-      | Some [ "and"; "or" ] ->
-          let hypothesis_genarg =
-            Ltac.get_tac_generic_genarg hypothesis |> Option.get
-          in
-          let hypothesis_str =
-            Raw_gen_args_converter.constr_expr_of_raw_generic_argument
-              hypothesis_genarg
-            |> Option.get |> constrexpr_to_string
-          in
-
-          let decompose_stab_or_raw_tac_expr =
-            Syntax_node.string_to_raw_tactic_expr
-              ("decompose_stab_or_and " ^ hypothesis_str ^ ".")
-            |> Result.get_ok
-          in
-
-          decompose_stab_or_raw_tac_expr
-      | _ -> x)
+          Syntax_node.string_to_raw_tactic_expr
+            (tactic_name ^ " " ^ hypothesis_str ^ ".")
+          |> Result.get_ok)
   | _ -> x
 
 type constructive_tactic_kind =
