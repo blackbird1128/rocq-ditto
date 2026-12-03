@@ -66,7 +66,61 @@ let generate_data_file ~io ~token:_ ~(doc : Doc.t) =
   output_string out_chan
     "(* This file is generated. Do not edit by hand. *)\n\n";
   write_ocaml_list out_chan "lemmas_to_remove"
-    [ "tarski_s_euclid_implies_playfair"; "par_dec_NID" ];
+    [
+      "tarski_s_euclid_implies_playfair";
+      "par_dec_NID";
+      "segment_construction_0";
+      "angle_construction_4";
+      "cong_le_per2__le";
+      "le2_per2__le";
+      "conga__acute";
+      "cong__acute";
+      "triangle_reverse_inequality";
+      "angle_bisector";
+      "cop_inangle__ex_col_inangle";
+      "t22_16_2";
+      "Perp_cases";
+      "segment_reverse";
+      "Par_strict_cases";
+      "conga_cop_inangle_per2__inangle";
+      "PythRel_exists";
+      "t22_9__obtuse";
+      "three_hypotheses_aux";
+      "t22_14__aah";
+      "t22_17__aah";
+      "nbet_sams_suma__acute";
+      "rect_cut_exists'";
+      "l8_21_aux";
+      "l8_24";
+      "ncol__projp_char";
+      "per_projp";
+      "l10_16_uniqueness";
+      "l11_28";
+      "l11_63_existence";
+      "l12_23";
+      "l13_2";
+      "perp2_refl";
+      "perp2_pseudo_trans";
+      "perp2_trans";
+      "ex_point_lg_bet";
+      "cong2_conga_obtuse__cong_conga2";
+      "col_conga_cop_reflectl__col";
+      "inangle2__lea";
+      "acute_cop_perp__one_side";
+      "ex_sym1";
+      "col_perp2_ncol__col";
+      "bet_cop__cop";
+      "pars_par_pars";
+      "par_par_cong_cong_parallelogram";
+      "osp_bet__osp";
+      "perp2_preserves_bet23";
+      "is_image_perp_in";
+      "perp_acute";
+      "proj_preserves_prod";
+      "change_grid_prod";
+      "change_grid_sum";
+      "upper_dim_implies_not_one_side_two_sides";
+    ];
   write_ocaml_list out_chan "definitions_with_exists" definitions_with_exists;
   write_ocaml_list out_chan "decidability_lemmas"
     [
