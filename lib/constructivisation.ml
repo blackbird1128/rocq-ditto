@@ -711,63 +711,6 @@ let replace_taccalls_steps (renames : (string * string) list)
     (doc : Rocq_document.t) : Transforming_step.t list =
   map_raw_tactic_expr_steps (replace_taccalls_in_tacexpr renames) doc
 
-let split_and_or_intro_pattern
-    (pattern : Constrexpr.constr_expr Tactypes.or_and_intro_pattern_expr) :
-    (Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t
-    * Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t)
-    option =
-  match pattern with
-  | Tactypes.IntroOrPattern [ [ a; b ] ]
-  | Tactypes.IntroAndPattern [ a; b ] -> Some (a, b)
-  | _ -> None
-
-let split_intro_action
-    (action_pattern : Constrexpr.constr_expr Tactypes.intro_pattern_action_expr)
-    :
-    (Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t
-    * Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t)
-    option =
-  match action_pattern with
-  | Tactypes.IntroWildcard -> None
-  | Tactypes.IntroOrAndPattern or_and_pattern ->
-      split_and_or_intro_pattern or_and_pattern
-  | Tactypes.IntroInjection _ -> None
-  | Tactypes.IntroApplyOn (_, _) -> None
-  | Tactypes.IntroRewrite _ -> None
-
-let split_intro_pattern
-    (pattern : Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t) :
-    (Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t
-    * Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t)
-    option =
-  match pattern.v with
-  | Tactypes.IntroForthcoming _ -> None
-  | Tactypes.IntroNaming _ -> None
-  | Tactypes.IntroAction intro_action_pattern ->
-      split_intro_action intro_action_pattern
-
-let intro_pattern_of_varname (varname : string) :
-    Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t =
-  CAst.make
-    (Tactypes.IntroNaming (Namegen.IntroIdentifier (Names.Id.of_string varname)))
-
-let pair_intro_pattern
-    (left_pattern : Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t)
-    (right_pattern : Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t)
-    : Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t =
-  CAst.make
-    (Tactypes.IntroAction
-       (Tactypes.IntroOrAndPattern
-          (Tactypes.IntroOrPattern [ [ left_pattern; right_pattern ] ])))
-
-let intro_pattern_to_or_and_intro_pattern
-    (pattern : Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t) :
-    Constrexpr.constr_expr Tactypes.or_and_intro_pattern_expr CAst.t option =
-  match pattern.v with
-  | Tactypes.IntroAction (Tactypes.IntroOrAndPattern pat) ->
-      Some (pat |> CAst.make)
-  | _ -> None
-
 (* HACK; for now, assume that the split is at the end *)
 let split_intros_and (node : Syntax_node.t) :
     (Syntax_node.t * Syntax_node.t) option =
@@ -776,12 +719,16 @@ let split_intros_and (node : Syntax_node.t) :
   | Some (Ltac_plugin.Tacexpr.TacIntroPattern (_b, intro_patterns)) ->
       let+ vars, destruct_pattern = List_utils.split_last intro_patterns in
 
-      let+ split_a, split_b = split_intro_pattern destruct_pattern in
+      let+ split_a, split_b =
+        Intro_pattern.split_intro_pattern destruct_pattern
+      in
 
-      let hCop = intro_pattern_of_varname "HCop" in
+      let hCop = Intro_pattern.intro_pattern_of_varname "HCop" in
       let hCop_target = Names.Id.of_string "HCop" |> CAst.make in
 
-      let witness_and_rest_pattern = pair_intro_pattern split_a hCop in
+      let witness_and_rest_pattern =
+        Intro_pattern.pair_intro_pattern split_a hCop
+      in
       let intros_pattern = vars @ [ witness_and_rest_pattern ] in
       let+ introsC_rawtacexpr = make_introsC intros_pattern in
       let introsC_node =
@@ -790,7 +737,7 @@ let split_intros_and (node : Syntax_node.t) :
       in
 
       let+ destruct_pattern =
-        split_b |> intro_pattern_to_or_and_intro_pattern
+        split_b |> Intro_pattern.intro_pattern_to_or_and_intro_pattern
       in
       let destructC_rawtac_expr =
         make_destructC ~intro_pattern:destruct_pattern
