@@ -711,6 +711,129 @@ let replace_taccalls_steps (renames : (string * string) list)
     (doc : Rocq_document.t) : Transforming_step.t list =
   map_raw_tactic_expr_steps (replace_taccalls_in_tacexpr renames) doc
 
+let split_and_or_intro_pattern
+    (pattern : Constrexpr.constr_expr Tactypes.or_and_intro_pattern_expr) :
+    (Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t
+    * Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t)
+    option =
+  match pattern with
+  | Tactypes.IntroOrPattern [ [ a; b ] ]
+  | Tactypes.IntroAndPattern [ a; b ] -> Some (a, b)
+  | _ -> None
+
+let split_intro_action
+    (action_pattern : Constrexpr.constr_expr Tactypes.intro_pattern_action_expr)
+    :
+    (Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t
+    * Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t)
+    option =
+  match action_pattern with
+  | Tactypes.IntroWildcard -> None
+  | Tactypes.IntroOrAndPattern or_and_pattern ->
+      split_and_or_intro_pattern or_and_pattern
+  | Tactypes.IntroInjection _ -> None
+  | Tactypes.IntroApplyOn (_, _) -> None
+  | Tactypes.IntroRewrite _ -> None
+
+let split_intro_pattern
+    (pattern : Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t) :
+    (Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t
+    * Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t)
+    option =
+  match pattern.v with
+  | Tactypes.IntroForthcoming _ -> None
+  | Tactypes.IntroNaming _ -> None
+  | Tactypes.IntroAction intro_action_pattern ->
+      split_intro_action intro_action_pattern
+
+let intro_pattern_of_varname (varname : string) :
+    Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t =
+  CAst.make
+    (Tactypes.IntroNaming (Namegen.IntroIdentifier (Names.Id.of_string varname)))
+
+let pair_intro_pattern
+    (left_pattern : Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t)
+    (right_pattern : Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t)
+    : Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t =
+  CAst.make
+    (Tactypes.IntroAction
+       (Tactypes.IntroOrAndPattern
+          (Tactypes.IntroOrPattern [ [ left_pattern; right_pattern ] ])))
+
+let intro_pattern_to_or_and_intro_pattern
+    (pattern : Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t) :
+    Constrexpr.constr_expr Tactypes.or_and_intro_pattern_expr CAst.t option =
+  match pattern.v with
+  | Tactypes.IntroAction (Tactypes.IntroOrAndPattern pat) ->
+      Some (pat |> CAst.make)
+  | _ -> None
+
+(* HACK; for now, assume that the split is at the end *)
+let split_intros_and (node : Syntax_node.t) :
+    (Syntax_node.t * Syntax_node.t) option =
+  let ( let+ ) = Option.bind in
+  match Syntax_node.get_raw_atomic_tactic_expr node with
+  | Some (Ltac_plugin.Tacexpr.TacIntroPattern (_b, intro_patterns)) ->
+      let+ vars, destruct_pattern = List_utils.split_last intro_patterns in
+
+      let+ split_a, split_b = split_intro_pattern destruct_pattern in
+
+      let hCop = intro_pattern_of_varname "HCop" in
+      let hCop_target = Names.Id.of_string "HCop" |> CAst.make in
+
+      let witness_and_rest_pattern = pair_intro_pattern split_a hCop in
+      let intros_pattern = vars @ [ witness_and_rest_pattern ] in
+      let+ introsC_rawtacexpr = make_introsC intros_pattern in
+      let introsC_node =
+        Syntax_node.raw_tactic_expr_to_syntax_node introsC_rawtacexpr
+          Code_point.dummy
+      in
+
+      let+ destruct_pattern =
+        split_b |> intro_pattern_to_or_and_intro_pattern
+      in
+      let destructC_rawtac_expr =
+        make_destructC ~intro_pattern:destruct_pattern
+          (raw_genarg_from_lident hCop_target)
+      in
+      let destructC_node =
+        Syntax_node.raw_tactic_expr_to_syntax_node destructC_rawtac_expr
+          Code_point.dummy
+      in
+
+      Some (introsC_node, destructC_node)
+  | _ -> None
+
+let rewrite_cop_perms_intros (doc : Rocq_document.t) :
+    (Transforming_step.t list, Error.t) result =
+  let ( let+ ) = Option.bind in
+  let steps =
+    List.filter_map
+      (fun node ->
+        match get_first_two_and_rest node with
+        | Some (intros_node, exists_node, rest)
+          when Syntax_node.is_intros intros_node
+               && Syntax_node.is_exists exists_node ->
+            let+ intros_node, destruct_node = split_intros_and intros_node in
+            let+ intros_exists =
+              Syntax_node.apply_tac_then intros_node exists_node ()
+              |> Result.to_option
+            in
+            let+ intros_exists_destruct =
+              Syntax_node.apply_tac_then intros_exists destruct_node ()
+              |> Result.to_option
+            in
+            let+ combined =
+              Syntax_node.apply_tac_then intros_exists_destruct rest
+                ~start_point:node.range.start ()
+              |> Result.to_option
+            in
+            Some (Replace (node.id, combined))
+        | _ -> None)
+      doc.elements
+  in
+  Ok steps
+
 let constructivise_doc (doc : Rocq_document.t) :
     (Transforming_step.t list, Error.t) result =
   let open Pipeline in
@@ -856,6 +979,13 @@ let constructivise_doc (doc : Rocq_document.t) :
     make_stage "stage_beeson_bet" (fun doc ->
         if String.equal (Filename.basename doc.filename) "bet.v" then
           remove_named_sections [ "Beeson_1"; "Beeson_2" ] doc
+        else Ok [])
+  in
+
+  let stage_rewrite_cops_perms : stage =
+    make_stage "rewrite coplanar permutations" (fun doc ->
+        if String.equal (Filename.basename doc.filename) "coplanar.v" then
+          rewrite_cop_perms_intros doc
         else Ok [])
   in
 
@@ -1046,6 +1176,7 @@ let constructivise_doc (doc : Rocq_document.t) :
     run_pipeline doc
       [
         stage_remove_unused_proofs;
+        stage_rewrite_cops_perms;
         stage_0;
         stage_beeson_bet;
         stage_remove_saccheri_hypotheses;
