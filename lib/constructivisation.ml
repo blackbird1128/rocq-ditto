@@ -557,8 +557,6 @@ let is_constrexpr_destructC_special_case (c : Constrexpr.constr_expr) =
 
 let constrexpr_to_destructC_fun_name (c : Constrexpr.constr_expr) (arity : int)
     =
-  Logs.debug (fun m -> m "constrexpr: %s" (constrexpr_to_string c));
-  Logs.debug (fun m -> m "arity: %d" arity);
   if is_constrexpr_c_app_named c "inner_pasch" && arity = 7 then
     get_alias_kn Inner_pasch_full
   else if is_constrexpr_c_app_named c "inner_pasch" && arity = 5 then
@@ -578,6 +576,25 @@ let raw_genarg_from_intro_pattern
   Raw_gen_args_converter.raw_generic_argument_of_intro_pattern
     intro_pattern_expr
 
+let raw_genarg_from_lident (ident : Names.lident) : Genarg.raw_generic_argument
+    =
+  let ident_constrexpr =
+    Constrexpr.CRef (Libnames.qualid_of_lident ident, None) |> CAst.make
+  in
+  Raw_gen_args_converter.raw_generic_argument_of_open_constr ident_constrexpr
+
+let make_destructC ?intro_pattern
+    (destruct_target : Genarg.raw_generic_argument) :
+    Ltac_plugin.Tacexpr.raw_tactic_expr =
+  match intro_pattern with
+  | Some intro_pattern ->
+      let intro_pattern_arg = raw_genarg_from_intro_pattern intro_pattern in
+      let kername = get_alias_kn DestructC_with_args |> Option.get in
+      Ltac.make_alias_kername kername [ destruct_target; intro_pattern_arg ]
+  | None ->
+      let kername = get_alias_kn DestructC_no_args |> Option.get in
+      Ltac.make_alias_kername kername [ destruct_target ]
+
 let replace_destruct_fun_with_destructC
     (x : Ltac_plugin.Tacexpr.raw_tactic_expr) :
     Ltac_plugin.Tacexpr.raw_tactic_expr =
@@ -588,44 +605,14 @@ let replace_destruct_fun_with_destructC
       in
       match core_destruction_arg with
       | ElimOnIdent h -> (
+          let open_constr_arg = raw_genarg_from_lident h in
           match intro_pattern_naming_expr with
           | _, Some (ArgArg intro_or_and_pattern) ->
-              let h_constrexpr : Constrexpr.constr_expr =
-                Constrexpr.CRef (Libnames.qualid_of_lident h, None) |> CAst.make
-              in
-
-              let intro_pattern_arg =
-                raw_genarg_from_intro_pattern intro_or_and_pattern
-              in
-
-              let open_constr_arg =
-                Raw_gen_args_converter.raw_generic_argument_of_open_constr
-                  h_constrexpr
-              in
-
-              let kername = get_alias_kn DestructC_with_args |> Option.get in
-
-              make_alias kername [ open_constr_arg; intro_pattern_arg ]
-          | None, None ->
-              let h_constrexpr : Constrexpr.constr_expr =
-                Constrexpr.CRef (Libnames.qualid_of_lident h, None) |> CAst.make
-              in
-
-              let open_constr_arg =
-                Raw_gen_args_converter.raw_generic_argument_of_open_constr
-                  h_constrexpr
-              in
-
-              let kername = get_alias_kn DestructC_no_args |> Option.get in
-
-              make_alias kername [ open_constr_arg ]
+              make_destructC ~intro_pattern:intro_or_and_pattern open_constr_arg
+          | None, None -> make_destructC open_constr_arg
           | _ -> x)
       | ElimOnConstr (constrexpr, NoBindings) -> (
-          if
-            (* match constrexpr_to_destructC_fun_name constrexpr with *)
-            (* | Some kername -> ( *)
-            is_constrexpr_destructC_special_case constrexpr
-          then
+          if is_constrexpr_destructC_special_case constrexpr then
             let fun_args =
               get_func_args constrexpr
               |> List.map
@@ -654,26 +641,17 @@ let replace_destruct_fun_with_destructC
           else
             match intro_pattern_naming_expr with
             | _, Some (ArgArg intro_or_and_pattern) ->
-                let kername = get_alias_kn DestructC_with_args |> Option.get in
-
-                let intro_pattern_arg =
-                  raw_genarg_from_intro_pattern intro_or_and_pattern
-                in
-
                 let openconstr_constrexpr =
                   constrexpr
                   |> Raw_gen_args_converter.raw_generic_argument_of_open_constr
                 in
 
-                make_alias kername [ openconstr_constrexpr; intro_pattern_arg ]
+                make_destructC ~intro_pattern:intro_or_and_pattern
+                  openconstr_constrexpr
             | _, None ->
-                let kername = get_alias_kn DestructC_no_args |> Option.get in
-                make_alias kername
-                  [
-                    constrexpr
-                    |> Raw_gen_args_converter
-                       .raw_generic_argument_of_open_constr;
-                  ]
+                make_destructC
+                  (constrexpr
+                 |> Raw_gen_args_converter.raw_generic_argument_of_open_constr)
             | _ -> x)
       | _ -> x)
   | _ -> x
