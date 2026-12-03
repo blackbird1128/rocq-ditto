@@ -56,9 +56,27 @@ let is_intros_then_starts_with_exists (node : Syntax_node.t) : bool =
 
       let a =
         match Syntax_node.split_tac_then_node init_a with
-        | Ok (a_split, _rest) -> a_split
+        | Ok (a_split, _) -> a_split
         | Error _ -> init_a
       in
 
       Syntax_node.is_intros a && Syntax_node.is_exists b
   | Error _ -> false
+
+let get_first_and_next (node : Syntax_node.t) :
+    (Syntax_node.t * Syntax_node.t) option =
+  match Syntax_node.split_tac_then_node node with
+  | Ok (init_a, rest) ->
+      let b =
+        match Syntax_node.split_tac_then_node init_a with
+        | Ok (_, b) -> b
+        | Error _ -> rest
+      in
+
+      let a =
+        match Syntax_node.split_tac_then_node init_a with
+        | Ok (a_split, _) -> a_split
+        | Error _ -> init_a
+      in
+      Some (a, b)
+  | Error _ -> None

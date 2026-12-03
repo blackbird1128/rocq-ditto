@@ -24,3 +24,4 @@ val attach_require_to_file :
 
 val is_conclusion_coplanar : Proof.t -> bool
 val is_intros_then_starts_with_exists : Syntax_node.t -> bool
+val get_first_and_next : Syntax_node.t -> (Syntax_node.t * Syntax_node.t) option
