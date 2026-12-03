@@ -656,6 +656,25 @@ let is_exists (x : t) : bool =
   | Some actual, Some expected -> Names.KerName.equal actual expected
   | _ -> false
 
+let get_exists_witnesses (x : t) :
+    (Constrexpr.constr_expr Tactypes.bindings list, Error.t) result =
+  let open Ltac_plugin in
+  match get_raw_tactic_expr_view x with
+  | Some (Tacexpr.TacAlias (kn, args)) -> (
+      match Lazy.force exists_alias_kername with
+      | Some expected when Names.KerName.equal kn expected -> (
+          match args with
+          | [ Ltac_plugin.Tacexpr.TacGeneric (_, arg) ] -> (
+              match
+                Raw_gen_args_converter.bindings_list_of_raw_generic_argument arg
+              with
+              | Some bindings -> Ok bindings
+              | None ->
+                  Error.string_to_or_error "Expected an exists bindings list")
+          | _ -> Error.string_to_or_error "Unexpected exists arguments")
+      | _ -> Error.string_to_or_error "Expected an exists node")
+  | _ -> Error.string_to_or_error "Expected an exists node"
+
 let is_assumption (x : t) : bool =
   match get_raw_tactic_expr_view x with
   | Some (Ltac_plugin.Tacexpr.TacArg (TacCall call)) ->
