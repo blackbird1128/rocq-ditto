@@ -46,6 +46,38 @@ let rec get_conclusion (expr : Constrexpr.constr_expr) :
       else Some expr
   | _ -> Some expr
 
+let constr_expr_of_lname (name : Names.lname) : Constrexpr.constr_expr option =
+  match name.v with
+  | Names.Name.Anonymous -> None
+  | Names.Name.Name id ->
+      let qualid = Libnames.qualid_of_ident ?loc:name.loc id in
+      Some (CAst.make ?loc:name.loc (Constrexpr.CRef (qualid, None)))
+
+(* let get_premises (expr : Constrexpr.constr_expr) : *)
+(*     Constrexpr.constr_expr list option = *)
+(*   let rec aux acc (expr : Constrexpr.constr_expr) = *)
+(*     match expr.v with *)
+(*     | Constrexpr.CProdN (binders, _) -> *)
+
+(*      let a =  List.map (fun binder -> ) binders in  *)
+
+(*          None *)
+(*     | Constrexpr.CNotation (_, (_, notation_key), (args, _, _, _)) -> *)
+(*         if notation_key = "_ -> _" then ( *)
+(*           match args with *)
+(*           | [ left; right ] -> aux (left :: acc) right *)
+(*           | _ -> *)
+(*               Logs.debug (fun m -> *)
+(*                   m *)
+(*                     "fun: get_proof_conclusion\n\ *)
+(*                      You should never see this message\n\ *)
+(*                      Please fill an issue"); *)
+(*               assert false) *)
+(*         else Some expr *)
+(*     | _ -> None *)
+(*   in *)
+(*   aux [] expr *)
+
 let is_constrexpr_c_app_named (x : Constrexpr.constr_expr) (name : string) :
     bool =
   match x.v with
