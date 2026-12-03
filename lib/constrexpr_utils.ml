@@ -105,3 +105,14 @@ let rec replace_fun_name_in_constrexpr (old_fun_name : string)
       CAst.make ?loc:term.loc
         (Constrexpr.CAppExpl ((new_q, instance_expr_opt), l))
   | _ -> term
+
+let replace_notation_in_constrexpr (old_notation : string)
+    (new_notation : string) (term : Constrexpr.constr_expr) :
+    Constrexpr.constr_expr =
+  match term.v with
+  | CNotation (scope, (entry, key), (l1, ll, pat, binders))
+    when key = old_notation ->
+      CAst.make
+        (Constrexpr.CNotation
+           (scope, (entry, new_notation), (l1, ll, pat, binders)))
+  | _ -> term

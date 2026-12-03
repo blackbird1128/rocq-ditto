@@ -344,17 +344,6 @@ let attach_congrc_to_file (doc : Rocq_document.t) (filename : string) :
   attach_node_after_pred_in_file doc congrc_node filename (fun node ->
       String.starts_with ~prefix:"Ltac CongR" (Syntax_node.repr node))
 
-let replace_notation_in_constrexpr (old_notation : string)
-    (new_notation : string) (term : Constrexpr.constr_expr) :
-    Constrexpr.constr_expr =
-  match term.v with
-  | CNotation (scope, (entry, key), (l1, ll, pat, binders))
-    when key = old_notation ->
-      CAst.make
-        (Constrexpr.CNotation
-           (scope, (entry, new_notation), (l1, ll, pat, binders)))
-  | _ -> term
-
 let replace_bet_and_cong_in_constrexpr (term : Constrexpr.constr_expr) :
     Constrexpr.constr_expr =
   term
