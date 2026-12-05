@@ -18,6 +18,14 @@ val raw_genarg_from_intro_pattern :
 
 val raw_genarg_from_lident : Names.lident -> Genarg.raw_generic_argument
 
+val is_constrexpr_destructC_special_case : Constrexpr.constr_expr -> bool
+
+val make_destructC_specialized :
+  ?intro_pattern:
+    Constrexpr.constr_expr Tactypes.or_and_intro_pattern_expr CAst.t ->
+  Constrexpr.constr_expr ->
+  Ltac_plugin.Tacexpr.raw_tactic_expr option
+
 val make_destructC :
   ?intro_pattern:
     Constrexpr.constr_expr Tactypes.or_and_intro_pattern_expr CAst.t ->

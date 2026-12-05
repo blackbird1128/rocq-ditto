@@ -1,3 +1,4 @@
+open Constrexpr_utils
 (* Ugly, temporary module, but ho well *)
 
 type constructive_tactic_kind =
@@ -101,6 +102,52 @@ let raw_genarg_from_lident (ident : Names.lident) : Genarg.raw_generic_argument
     Constrexpr.CRef (Libnames.qualid_of_lident ident, None) |> CAst.make
   in
   Raw_gen_args_converter.raw_generic_argument_of_open_constr ident_constrexpr
+
+let is_constrexpr_destructC_special_case (c : Constrexpr.constr_expr) =
+  if is_constrexpr_c_app_named c "inner_pasch" then true
+  else if is_constrexpr_c_app_named c "segment_construction" then true
+  else false
+
+let constrexpr_to_destructC_fun_name (c : Constrexpr.constr_expr) (arity : int)
+    =
+  if is_constrexpr_c_app_named c "inner_pasch" && arity = 7 then
+    get_alias_kn Inner_pasch_full
+  else if is_constrexpr_c_app_named c "inner_pasch" && arity = 5 then
+    get_alias_kn Inner_pasch_partial
+  else if is_constrexpr_c_app_named c "segment_construction" then
+    get_alias_kn Segment_construction
+  else None
+
+let make_destructC_specialized
+    ?(intro_pattern :
+       Constrexpr.constr_expr Tactypes.or_and_intro_pattern_expr CAst.t option)
+    (c : Constrexpr.constr_expr) : Ltac_plugin.Tacexpr.raw_tactic_expr option =
+  if is_constrexpr_destructC_special_case c then
+    let fun_args =
+      get_func_args c
+      |> List.map Raw_gen_args_converter.raw_generic_argument_of_open_constr
+    in
+    let arity = List.length fun_args in
+    match constrexpr_to_destructC_fun_name c arity with
+    | Some kername -> (
+        match intro_pattern with
+        | Some intro_pattern ->
+            let intro_pattern_arg =
+              raw_genarg_from_intro_pattern intro_pattern
+            in
+
+            Some
+              (Ltac.make_alias_kername kername
+                 (fun_args @ [ intro_pattern_arg ]))
+        | None ->
+            Some
+              (Ltac.make_alias_kername kername
+                 [
+                   c
+                   |> Raw_gen_args_converter.raw_generic_argument_of_open_constr;
+                 ]))
+    | None -> None
+  else None
 
 let make_destructC
     ?(intro_pattern :

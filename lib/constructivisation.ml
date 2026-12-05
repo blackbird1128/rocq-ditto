@@ -475,21 +475,6 @@ let replace_apply_by_applyC (x : Ltac_plugin.Tacexpr.raw_tactic_expr) :
       else x
   | _ -> x
 
-let is_constrexpr_destructC_special_case (c : Constrexpr.constr_expr) =
-  if is_constrexpr_c_app_named c "inner_pasch" then true
-  else if is_constrexpr_c_app_named c "segment_construction" then true
-  else false
-
-let constrexpr_to_destructC_fun_name (c : Constrexpr.constr_expr) (arity : int)
-    =
-  if is_constrexpr_c_app_named c "inner_pasch" && arity = 7 then
-    get_alias_kn Inner_pasch_full
-  else if is_constrexpr_c_app_named c "inner_pasch" && arity = 5 then
-    get_alias_kn Inner_pasch_partial
-  else if is_constrexpr_c_app_named c "segment_construction" then
-    get_alias_kn Segment_construction
-  else None
-
 let replace_destruct_fun_with_destructC
     (x : Ltac_plugin.Tacexpr.raw_tactic_expr) :
     Ltac_plugin.Tacexpr.raw_tactic_expr =
@@ -507,47 +492,20 @@ let replace_destruct_fun_with_destructC
           | None, None -> make_destructC open_constr_arg
           | _ -> x)
       | ElimOnConstr (constrexpr, NoBindings) -> (
-          if is_constrexpr_destructC_special_case constrexpr then
-            let fun_args =
-              get_func_args constrexpr
-              |> List.map
-                   Raw_gen_args_converter.raw_generic_argument_of_open_constr
-            in
-            let arity = List.length fun_args in
-            match constrexpr_to_destructC_fun_name constrexpr arity with
-            | Some kername -> (
-                match intro_pattern_naming_expr with
-                | _, Some (ArgArg intro_or_and_pattern) ->
-                    let intro_pattern_arg =
-                      raw_genarg_from_intro_pattern intro_or_and_pattern
-                    in
-
-                    Ltac.make_alias_kername kername
-                      (fun_args @ [ intro_pattern_arg ])
-                | _, None ->
-                    Ltac.make_alias_kername kername
-                      [
-                        constrexpr
-                        |> Raw_gen_args_converter
-                           .raw_generic_argument_of_open_constr;
-                      ]
-                | _ -> x)
-            | None -> x
-          else
-            match intro_pattern_naming_expr with
-            | _, Some (ArgArg intro_or_and_pattern) ->
-                let openconstr_constrexpr =
-                  constrexpr
-                  |> Raw_gen_args_converter.raw_generic_argument_of_open_constr
-                in
-
-                make_destructC ~intro_pattern:intro_or_and_pattern
-                  openconstr_constrexpr
-            | _, None ->
-                make_destructC
-                  (constrexpr
-                 |> Raw_gen_args_converter.raw_generic_argument_of_open_constr)
-            | _ -> x)
+          let replace ?intro_pattern () =
+            if is_constrexpr_destructC_special_case constrexpr then
+              match make_destructC_specialized ?intro_pattern constrexpr with
+              | Some tactic -> tactic
+              | None -> x
+            else
+              constrexpr
+              |> Raw_gen_args_converter.raw_generic_argument_of_open_constr
+              |> make_destructC ?intro_pattern
+          in
+          match intro_pattern_naming_expr with
+          | _, Some (ArgArg intro_pattern) -> replace ~intro_pattern ()
+          | _, None -> replace ()
+          | _ -> x)
       | _ -> x)
   | _ -> x
 
