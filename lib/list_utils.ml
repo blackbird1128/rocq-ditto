@@ -86,6 +86,11 @@ let find_index (f : 'a -> bool) (xs : 'a list) : int option =
   in
   aux 0 xs
 
+let find_error (f : 'a -> bool) (l : 'a list) : ('a, Error.t) result =
+  match List.find_opt f l with
+  | Some x -> Ok x
+  | None -> Error.string_to_or_error "Element not found in the list"
+
 let find_last_opt (p : 'a -> bool) (l : 'a list) : 'a option =
   List.fold_left (fun acc x -> if p x then Some x else acc) None l
 

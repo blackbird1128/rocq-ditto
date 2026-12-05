@@ -14,6 +14,7 @@ val last_and_len : 'a list -> 'a option * int
 val split_last : 'a list -> ('a list * 'a) option
 val split_head_last : 'a list -> ('a * 'a list * 'a) option
 val find_index : ('a -> bool) -> 'a list -> int option
+val find_error : ('a -> bool) -> 'a list -> ('a, Error.t) result
 val find_last_opt : ('a -> bool) -> 'a list -> 'a option
 val count : ('a -> bool) -> 'a list -> int
 val dedup : 'a list -> 'a list
