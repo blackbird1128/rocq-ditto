@@ -456,15 +456,14 @@ let test_lpar_id_colon_of_raw_generic_argument
 
 let lconstr_of_raw_generic_argument (arg : Genarg.raw_generic_argument) :
     Constrexpr.constr_expr option =
-  match Serlib.Ser_genarg.sexp_of_raw_generic_argument arg with
-  | List
-      [
-        Atom "GenArg";
-        List [ Atom "Rawwit"; List [ Atom "ExtraArg"; Atom "lconstr" ] ];
-        rems;
-      ] ->
-      Some (Serlib.Ser_constrexpr.constr_expr_of_sexp rems)
-  | _ -> None
+  let witness = Genarg.rawwit Ltac_plugin.Extraargs.wit_lconstr in
+  if Genarg.has_type arg witness then Some (Genarg.out_gen witness arg)
+  else None
+
+let raw_generic_argument_of_lconstr (lconstr : Constrexpr.constr_expr) :
+    Genarg.raw_generic_argument =
+  let witness = Genarg.rawwit Ltac_plugin.Extraargs.wit_lconstr in
+  Genarg.in_gen witness lconstr
 
 let ltac_selector_of_raw_generic_argument (arg : Genarg.raw_generic_argument) :
     Goal_select_view.t option option =

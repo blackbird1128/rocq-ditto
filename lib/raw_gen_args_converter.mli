@@ -115,6 +115,9 @@ val test_lpar_id_colon_of_raw_generic_argument :
 val lconstr_of_raw_generic_argument :
   Genarg.raw_generic_argument -> Constrexpr.constr_expr option
 
+val raw_generic_argument_of_lconstr :
+  Constrexpr.constr_expr -> Genarg.raw_generic_argument
+
 val ltac_selector_of_raw_generic_argument :
   Genarg.raw_generic_argument -> Goal_select_view.t option option
 
