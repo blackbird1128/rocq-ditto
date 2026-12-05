@@ -431,6 +431,15 @@ let get_definition_constrexpr (x : t) : Constrexpr.constr_expr option =
   | Some (VernacDefinition (_, _, DefineBody (_, _, expr, _))) -> Some expr
   | _ -> None
 
+let get_theorem_name (x : t) : Names.Id.t option =
+  match synpure_expr x with
+  | Some (Vernacexpr.VernacStartTheoremProof (_, [ ((name, _), (_, _)) ])) ->
+      Some name.v
+  | _ -> None
+
+let is_theorem_opening_named (name : Names.Id.t) (x : t) : bool =
+  Option.equal Names.Id.equal (get_theorem_name x) (Some name)
+
 let is_bullet (x : t) : bool =
   match synpure_expr x with Some (VernacBullet _) -> true | _ -> false
 

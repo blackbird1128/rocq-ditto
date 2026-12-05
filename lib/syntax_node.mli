@@ -106,6 +106,8 @@ val is_goal : t -> bool
 
 val get_definition_name : t -> string option
 val get_definition_constrexpr : t -> Constrexpr.constr_expr option
+val get_theorem_name : t -> Names.Id.t option
+val is_theorem_opening_named : Names.Id.t -> t -> bool
 val rename_theorem_node : string -> string -> t -> (t, Error.t) result
 val rename_definition_node : string -> string -> t -> t
 
