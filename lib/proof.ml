@@ -73,6 +73,9 @@ let get_constr_expr (p : t) : Constrexpr.constr_expr option =
 let get_proof_name (p : t) : Names.Id.t option =
   Option.map (fun c -> c.name.v) (get_theorem_components p)
 
+let is_proof_named (name : Names.Id.t) (p : t) : bool =
+  Option.equal Names.Id.equal (get_proof_name p) (Some name)
+
 let coq_ast_of_theorem_components (c : theorem_components) : Coq.Ast.t =
   let expr_syn =
     Vernacexpr.VernacStartTheoremProof

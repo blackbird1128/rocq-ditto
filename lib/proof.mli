@@ -56,6 +56,8 @@ val get_proof_name : t -> Names.Id.t option
     [get_proof_name p] returns [Some name] if the proof [p] has a proposition
     with a name, otherwise it returns [None]. *)
 
+val is_proof_named : Names.Id.t -> t -> bool
+
 val status : t -> proof_status
 (** Get the proof status of a proof. [status proof] returns a [proof_status]
     matching the status of the last node of the proof. Returns [Aborted] for
