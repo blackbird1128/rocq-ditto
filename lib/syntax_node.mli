@@ -211,6 +211,9 @@ val is_exists : t -> bool
 val get_exists_witnesses :
   t -> (Constrexpr.constr_expr Tactypes.bindings list, Error.t) result
 
+(* HACK: for now expose from SyntaxNode, later write dedicated module *)
+val auto_alias_kername : Names.KerName.t option Lazy.t
+val exists_alias_kername : Names.KerName.t option Lazy.t
 val is_assumption : t -> bool
 val is_intros : t -> bool
 val is_assert : t -> bool
