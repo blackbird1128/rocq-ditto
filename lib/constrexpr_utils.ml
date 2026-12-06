@@ -27,6 +27,18 @@ let get_fun_names_in_constrexpr (term : Constrexpr.constr_expr) :
 let get_func_args (x : Constrexpr.constr_expr) : Constrexpr.constr_expr list =
   match x.v with Constrexpr.CApp (_, args) -> List.map fst args | _ -> []
 
+let make_ref (name : string) : Constrexpr.constr_expr =
+  let qualid = Libnames.qualid_of_ident (Names.Id.of_string name) in
+  CAst.make (Constrexpr.CRef (qualid, None))
+
+let make_imp (premise : Constrexpr.constr_expr)
+    (conclusion : Constrexpr.constr_expr) : Constrexpr.constr_expr =
+  Constrexpr.CNotation
+    ( None,
+      (Constrexpr.InConstrEntry, "_ -> _"),
+      ([ premise; conclusion ], [], [], []) )
+  |> CAst.make
+
 let rec get_conclusion (expr : Constrexpr.constr_expr) :
     Constrexpr.constr_expr option =
   match expr.v with
