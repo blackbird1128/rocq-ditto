@@ -11,6 +11,9 @@ type constructive_tactic_kind =
   | ElimC_no_args
   | ApplyC
   | EapplyC
+  | Nexists
+  | AssertNN_named_no_args
+  | AssertNN_named_with_args
 [@@deriving enum]
 
 let all_constructive_tactic_kinds =
@@ -32,6 +35,10 @@ let dummy_tactic_for_kind = function
   | ElimC_no_args -> "elimC H."
   | ApplyC -> "applyC (lower_dim)."
   | EapplyC -> "eapplyC (lower_dim)."
+  | Nexists -> "nexists X."
+  | AssertNN_named_no_args -> "assertNN (H: exists Q', betweenC B' Q' A)."
+  | AssertNN_named_with_args ->
+      "assertNN (H: exists Q', betweenC B' Q' A) by auto."
 
 let compute_alias_kername (k : constructive_tactic_kind) :
     Names.KerName.t option =
@@ -50,6 +57,22 @@ let get_alias_kn (kind : constructive_tactic_kind) : Names.KerName.t option =
   match List.assoc_opt kind alias_kername_cache with
   | Some cached -> Lazy.force cached
   | None -> None
+
+let map_raw_tactic_expr_steps_nodes
+    (f :
+      Ltac_plugin.Tacexpr.raw_tactic_expr -> Ltac_plugin.Tacexpr.raw_tactic_expr)
+    (nodes : Syntax_node.t list) =
+  List.filter_map (Transformation_utils.map_raw_tactic_expr_in_node f) nodes
+
+let map_raw_tactic_expr_steps
+    (f :
+      Ltac_plugin.Tacexpr.raw_tactic_expr -> Ltac_plugin.Tacexpr.raw_tactic_expr)
+    (doc : Rocq_document.t) : Transforming_step.t list =
+  List.filter_map
+    (Transformation_utils.map_raw_tactic_expr_in_node f)
+    doc.elements
+
+(* let chain_attach (init_anchor: Syntax_node.t) (nodes: Syntax_node.t) : Transforming_step.t list = *)
 
 let attach_node_after_pred (doc : Rocq_document.t) (node : Syntax_node.t)
     ?(reverse = false) (pred : Syntax_node.t -> bool) :
@@ -171,6 +194,69 @@ let get_intros_cons_kername (arity : int) : Names.KerName.t option =
   | Error _ -> None
   | Ok raw -> Ltac.get_alias_kername raw
 
+let tactype_bindings_to_constrexpr
+    (binding : Constrexpr.constr_expr Tactypes.bindings) :
+    Constrexpr.constr_expr option =
+  match binding with
+  | Tactypes.ImplicitBindings [ binding ] ->
+      Some binding (* HACK: only extract a single binding for now *)
+  | Tactypes.ImplicitBindings _ -> None
+  | Tactypes.ExplicitBindings _ -> None (* HACK: Not treated yet *)
+  | Tactypes.NoBindings -> None
+
+let make_exists (bindings : Constrexpr.constr_expr Tactypes.bindings list) :
+    Ltac_plugin.Tacexpr.raw_tactic_expr option =
+  let bindings_arg =
+    Raw_gen_args_converter.raw_generic_argument_of_bindings_list bindings
+  in
+  match Lazy.force Syntax_node.exists_alias_kername with
+  | Some exists_kername ->
+      Some (Ltac.make_alias_kername exists_kername [ bindings_arg ])
+  | None -> None
+
+let make_nexists (binding : Constrexpr.constr_expr Tactypes.bindings) :
+    Ltac_plugin.Tacexpr.raw_tactic_expr option =
+  let kername = get_alias_kn Nexists |> Option.get in
+
+  match tactype_bindings_to_constrexpr binding with
+  | Some expr ->
+      let binding_arg =
+        Raw_gen_args_converter.raw_generic_argument_of_uconstr expr
+      in
+      Some (Ltac.make_alias_kername kername [ binding_arg ])
+  | None -> None
+
+let replace_exists_by_nexists (exists_tac : Ltac_plugin.Tacexpr.raw_tactic_expr)
+    : Ltac_plugin.Tacexpr.raw_tactic_expr =
+  match exists_tac.v with
+  | Ltac_plugin.Tacexpr.TacAlias (kn, args) -> (
+      match Lazy.force Syntax_node.exists_alias_kername with
+      | Some expected when Names.KerName.equal kn expected -> (
+          match args with
+          | [ Ltac_plugin.Tacexpr.TacGeneric (_, arg) ] -> (
+              match
+                Raw_gen_args_converter.bindings_list_of_raw_generic_argument arg
+              with
+              | Some [ binding ] -> (
+                  match make_nexists binding with
+                  | Some nexists -> nexists
+                  | None -> exists_tac)
+              | Some (first_binding :: rest) -> (
+                  match make_nexists first_binding with
+                  | Some nexists -> (
+                      match make_exists rest with
+                      | Some exists_rest ->
+                          CAst.make
+                            (Ltac_plugin.Tacexpr.TacThen (nexists, exists_rest))
+                      | None -> exists_tac)
+                  | None ->
+                      exists_tac
+                      (* HACK: for now ignore multiple arguments exists *))
+              | _ -> exists_tac)
+          | _ -> exists_tac)
+      | _ -> exists_tac)
+  | _ -> exists_tac
+
 let make_introsC
     (patterns : Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t list)
     : Ltac_plugin.Tacexpr.raw_tactic_expr option =
@@ -190,17 +276,6 @@ let make_introsC
         Some (Ltac.make_alias_kername intros_kername mapped_args)
       else Some (Ltac.make_alias_kername intros_kername [])
   | None -> None
-
-let is_conclusion_coplanar (p : Proof.t) : bool =
-  let statement_opt = Proof.get_constr_expr p in
-  match statement_opt with
-  | Some statement -> (
-      let conclusion_opt = Constrexpr_utils.get_conclusion statement in
-      match conclusion_opt with
-      | Some conclusion ->
-          Constrexpr_utils.is_constrexpr_c_app_named conclusion "Coplanar"
-      | None -> false)
-  | None -> false
 
 let is_intros_then_starts_with_exists (node : Syntax_node.t) : bool =
   match Syntax_node.split_tac_then_node node with

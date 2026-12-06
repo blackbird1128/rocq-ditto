@@ -649,14 +649,6 @@ let remove_definition_named (doc : Rocq_document.t) (def_name : string) :
       | _ -> None)
     doc.elements
 
-let map_raw_tactic_expr_steps
-    (f :
-      Ltac_plugin.Tacexpr.raw_tactic_expr -> Ltac_plugin.Tacexpr.raw_tactic_expr)
-    (doc : Rocq_document.t) : Transforming_step.t list =
-  List.filter_map
-    (Transformation_utils.map_raw_tactic_expr_in_node f)
-    doc.elements
-
 let replace_taccalls_in_tacexpr (renames : (string * string) list)
     (tacexpr : Ltac_plugin.Tacexpr.raw_tactic_expr) :
     Ltac_plugin.Tacexpr.raw_tactic_expr =
@@ -1063,6 +1055,14 @@ let constructivise_doc (doc : Rocq_document.t) :
         Ok steps_intros)
   in
 
+  let stage_replace_exists : stage =
+    make_stage "replace exists by nexists" (fun doc ->
+        let steps_nexists =
+          map_raw_tactic_expr_steps replace_exists_by_nexists doc
+        in
+        Ok steps_nexists)
+  in
+
   let stage_8 : stage =
     make_stage "stage8" (fun doc ->
         let* ltac_nodes = Rocq_document.get_ltac_outside_proofs doc in
@@ -1095,6 +1095,7 @@ let constructivise_doc (doc : Rocq_document.t) :
         stage_6;
         stage_7;
         stage_7_bis;
+        stage_replace_exists;
         stage_8;
       ]
   in
