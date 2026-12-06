@@ -1,3 +1,6 @@
+val attach_after_anchor :
+  Uuidm.t -> Syntax_node.t list -> Transforming_step.t list * Uuidm.t
+
 val map_raw_tactic_expr_in_node :
   (Ltac_plugin.Tacexpr.raw_tactic_expr -> Ltac_plugin.Tacexpr.raw_tactic_expr) ->
   Syntax_node.t ->

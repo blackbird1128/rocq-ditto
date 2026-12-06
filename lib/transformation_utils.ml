@@ -11,6 +11,16 @@ let constr_expr_opt_eq (x : Constrexpr.constr_expr option)
   | Some x, Some y -> Constrexpr_ops.constr_expr_eq x y
   | _ -> false
 
+let attach_after_anchor (anchor_id : Uuidm.t) (nodes : Syntax_node.t list) :
+    Transforming_step.t list * Uuidm.t =
+  let steps, next_anchor =
+    List.fold_left
+      (fun (steps_rev, anchor_id) (node : Syntax_node.t) ->
+        (Attach (node, LineAfter, anchor_id) :: steps_rev, node.id))
+      ([], anchor_id) nodes
+  in
+  (List.rev steps, next_anchor)
+
 let map_raw_tactic_expr_in_node
     (f :
       Ltac_plugin.Tacexpr.raw_tactic_expr -> Ltac_plugin.Tacexpr.raw_tactic_expr)

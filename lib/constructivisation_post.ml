@@ -27,16 +27,6 @@ let get_proof_local_requirements (proof_doc : Rocq_document.t) (p : Proof.t) :
            name_refs)
   | None -> Error.string_to_or_error "Could not find a proof term for the proof"
 
-let attach_after_anchor (anchor_id : Uuidm.t) (nodes : Syntax_node.t list) :
-    Transforming_step.t list * Uuidm.t =
-  let steps, next_anchor =
-    List.fold_left
-      (fun (steps_rev, anchor_id) (node : Syntax_node.t) ->
-        (Attach (node, LineAfter, anchor_id) :: steps_rev, node.id))
-      ([], anchor_id) nodes
-  in
-  (List.rev steps, next_anchor)
-
 let get_node_section_close (doc : Rocq_document.t) (node : Syntax_node.t) :
     (Syntax_node.t, Error.t) result =
   let* node_sections = Rocq_document.sections_of_node doc node in
@@ -242,20 +232,23 @@ let proof_replace_to_steps (orig_doc : Rocq_document.t) (pr : proof_replace) :
     in
 
     let aux_proofs_attach_steps, replacement_anchor_id =
-      attach_after_anchor anchor_node.id pr_aux_proofs_nodes
+      Transformation_utils.attach_after_anchor anchor_node.id
+        pr_aux_proofs_nodes
     in
 
     let replacement_proof_attach_steps, replaced_proof_anchor =
-      attach_after_anchor replacement_anchor_id (Proof.all_nodes pr_proof)
+      Transformation_utils.attach_after_anchor replacement_anchor_id
+        (Proof.all_nodes pr_proof)
     in
 
     let stability_proofs_attach_steps, _ =
-      attach_after_anchor replaced_proof_anchor
+      Transformation_utils.attach_after_anchor replaced_proof_anchor
         (List.concat_map Proof.all_nodes pr_stability_proofs)
     in
 
     let hints_attach_steps, _ =
-      attach_after_anchor section_close.id pr_stability_hints
+      Transformation_utils.attach_after_anchor section_close.id
+        pr_stability_hints
     in
 
     let remove_original_proof_steps = Proof.remove replaced_proof in
