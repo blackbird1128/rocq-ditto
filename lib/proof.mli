@@ -77,6 +77,11 @@ val map_proof_proposition_in_state :
   t ->
   (Transforming_step.t option, Error.t) result
 
+val map_proof_conclusion :
+  (Constrexpr.constr_expr -> Constrexpr.constr_expr) ->
+  t ->
+  Transforming_step.t option
+
 val all_nodes : t -> Syntax_node.t list
 (** Extracts all the nodes from a proof. [all_nodes p] returns a list containing
     the opening of the proof [p], followed by its proof steps, followed by its

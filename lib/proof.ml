@@ -139,6 +139,21 @@ let map_proof_proposition_in_state
       else Ok None
   | None -> Ok None
 
+let map_proof_conclusion (f : Constrexpr.constr_expr -> Constrexpr.constr_expr)
+    (x : t) : Transforming_step.t option =
+  let ( let* ) = Option.bind in
+  let x_start = x.opening.range.start in
+  let* components = get_theorem_components x in
+
+  let new_expr = Constrexpr_utils.map_conclusion f components.expr in
+  if not (Constrexpr_ops.constr_expr_eq components.expr new_expr) then
+    let new_components = { components with expr = new_expr } in
+
+    let new_node = syntax_node_of_theorem_components new_components x_start in
+
+    Some (Transforming_step.Replace (x.opening.id, new_node))
+  else None
+
 let all_nodes (p : t) : Syntax_node.t list =
   p.opening :: (p.proof_steps @ [ p.closing.node ])
 
