@@ -58,6 +58,47 @@ let rec get_conclusion (expr : Constrexpr.constr_expr) :
       else Some expr
   | _ -> Some expr
 
+let rec map_conclusion (f : Constrexpr.constr_expr -> Constrexpr.constr_expr)
+    (expr : Constrexpr.constr_expr) : Constrexpr.constr_expr =
+  match expr.v with
+  | Constrexpr.CProdN (binders, body) ->
+      CAst.make ?loc:expr.loc
+        (Constrexpr.CProdN (binders, map_conclusion f body))
+  | Constrexpr.CLetIn (name, value, typ, body) ->
+      CAst.make ?loc:expr.loc
+        (Constrexpr.CLetIn (name, value, typ, map_conclusion f body))
+  | Constrexpr.CNotation
+      ( scope,
+        ((_, "_ -> _") as notation),
+        ([ premise; body ], terms, pats, binders) ) ->
+      CAst.make ?loc:expr.loc
+        (Constrexpr.CNotation
+           ( scope,
+             notation,
+             ([ premise; map_conclusion f body ], terms, pats, binders) ))
+  | _ -> f expr
+
+let get_premises (expr : Constrexpr.constr_expr) : Constrexpr.constr_expr list =
+  let rec aux acc (expr : Constrexpr.constr_expr) =
+    match expr.v with
+    | Constrexpr.CProdN (_, body) -> aux acc body
+    | Constrexpr.CLetIn (_, _, _, body) -> aux acc body
+    | Constrexpr.CNotation (_, (_, notation_key), (args, _, _, _)) ->
+        if notation_key = "_ -> _" then (
+          match args with
+          | [ left; right ] -> aux (left :: acc) right
+          | _ ->
+              Logs.debug (fun m ->
+                  m
+                    "fun: get_proof_conclusion\n\
+                     You should never see this message\n\
+                     Please fill an issue");
+              assert false)
+        else acc
+    | _ -> acc
+  in
+  aux [] expr
+
 let is_constrexpr_c_app_named (x : Constrexpr.constr_expr) (name : string) :
     bool =
   match x.v with
