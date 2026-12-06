@@ -162,6 +162,12 @@ let bindings_list_of_raw_generic_argument (arg : Genarg.raw_generic_argument) :
            rems)
   | _ -> None
 
+let raw_generic_argument_of_bindings_list
+    (bindings : Constrexpr.constr_expr Tactypes.bindings list) :
+    Genarg.raw_generic_argument =
+  let atype = Genarg.Rawwit (Genarg.ListArg Tacarg.wit_bindings) in
+  Genarg.in_gen atype bindings
+
 let id_of_raw_generic_argument (arg : Genarg.raw_generic_argument) :
     Tacexpr.t_nam option =
   let atype = Genarg.Rawwit Stdarg.wit_ident in
@@ -453,6 +459,17 @@ let test_lpar_id_colon_of_raw_generic_argument
       ] ->
       Some (Sexplib.Std.unit_of_sexp rems)
   | _ -> None
+
+let raw_generic_argument_of_uconstr (term : Constrexpr.constr_expr) :
+    Genarg.raw_generic_argument =
+  let witness = Genarg.Rawwit Stdarg.wit_uconstr in
+  Genarg.in_gen witness term
+
+let uconstr_of_raw_generic_argument (arg : Genarg.raw_generic_argument) :
+    Constrexpr.constr_expr option =
+  let witness = Genarg.Rawwit Stdarg.wit_uconstr in
+  if Genarg.has_type arg witness then Some (Genarg.out_gen witness arg)
+  else None
 
 let lconstr_of_raw_generic_argument (arg : Genarg.raw_generic_argument) :
     Constrexpr.constr_expr option =

@@ -48,6 +48,9 @@ val bindings_list_of_raw_generic_argument :
   Genarg.raw_generic_argument ->
   Constrexpr.constr_expr Tactypes.bindings list option
 
+val raw_generic_argument_of_bindings_list :
+  Constrexpr.constr_expr Tactypes.bindings list -> Genarg.raw_generic_argument
+
 val id_of_raw_generic_argument :
   Genarg.raw_generic_argument -> Tacexpr.t_nam option
 
@@ -111,6 +114,12 @@ val ltac_tactic_level_of_raw_generic_argument :
 
 val test_lpar_id_colon_of_raw_generic_argument :
   Genarg.raw_generic_argument -> unit option
+
+val uconstr_of_raw_generic_argument :
+  Genarg.raw_generic_argument -> Constrexpr.constr_expr option
+
+val raw_generic_argument_of_uconstr :
+  Constrexpr.constr_expr -> Genarg.raw_generic_argument
 
 val lconstr_of_raw_generic_argument :
   Genarg.raw_generic_argument -> Constrexpr.constr_expr option
