@@ -32,6 +32,8 @@ val concat_result : ('a list, 'e) result list -> ('a list, 'e) result
 val concat_map_result :
   ('a -> ('b list, 'e) result) -> 'a list -> ('b list, 'e) result
 
+val map_option : ('a -> 'b option) -> 'a list -> 'b list option
+
 val map2_pad :
   ?pad1:'a option ->
   ?pad2:'b option ->

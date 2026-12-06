@@ -193,6 +193,14 @@ let concat_map_result (f : 'a -> ('b list, 'e) result) (l : 'a list) :
   in
   aux [] l
 
+let map_option (f : 'a -> 'b option) (l : 'a list) : 'b list option =
+  let rec aux acc = function
+    | [] -> Some (List.rev acc)
+    | x :: tail -> (
+        match f x with Some y -> aux (y :: acc) tail | None -> None)
+  in
+  aux [] l
+
 let map2_pad ?(pad1 = None) ?(pad2 = None) (f : 'a -> 'b -> 'c) (l1 : 'a list)
     (l2 : 'b list) : 'c list =
   let rec aux (acc : 'c list) (l1 : 'a list) (l2 : 'b list) =
