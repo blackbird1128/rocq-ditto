@@ -971,6 +971,7 @@ let constructivise_doc (doc : Rocq_document.t) :
               ("tauto", "tautoC");
               ("CongR", "CongRC");
               ("contradiction", "contradictionC");
+              ("assumption", "assumptionC");
             ]
             doc
         in
