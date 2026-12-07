@@ -35,6 +35,13 @@ val raw_generic_argument_of_intro_pattern :
   Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t ->
   Genarg.raw_generic_argument
 
+val raw_generic_argument_of_or_and_intro_pattern :
+  Constrexpr.constr_expr Tactypes.or_and_intro_pattern_expr CAst.t ->
+  Genarg.raw_generic_argument
+
+val raw_generic_argument_of_lident :
+  Names.lident -> Genarg.raw_generic_argument
+
 val destruction_arg_of_raw_generic_argument :
   Genarg.raw_generic_argument ->
   (Constrexpr.constr_expr * 'a Tactypes.bindings)

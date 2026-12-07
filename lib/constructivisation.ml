@@ -485,7 +485,9 @@ let replace_destruct_fun_with_destructC
       in
       match core_destruction_arg with
       | ElimOnIdent h -> (
-          let open_constr_arg = raw_genarg_from_lident h in
+          let open_constr_arg =
+            Raw_gen_args_converter.raw_generic_argument_of_lident h
+          in
           match intro_pattern_naming_expr with
           | _, Some (ArgArg intro_or_and_pattern) ->
               make_destructC ~intro_pattern:intro_or_and_pattern open_constr_arg
@@ -691,7 +693,7 @@ let split_intros_and (node : Syntax_node.t) :
       in
       let destructC_rawtac_expr =
         make_destructC ~intro_pattern:destruct_pattern
-          (raw_genarg_from_lident hCop_target)
+          (Raw_gen_args_converter.raw_generic_argument_of_lident hCop_target)
       in
       let destructC_node =
         Syntax_node.raw_tactic_expr_to_syntax_node destructC_rawtac_expr

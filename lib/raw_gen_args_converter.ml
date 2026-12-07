@@ -105,6 +105,23 @@ let raw_generic_argument_of_open_constr (open_constr : Constrexpr.constr_expr) :
   let atype = Genarg.Rawwit Stdarg.wit_open_constr in
   Genarg.in_gen atype open_constr
 
+let raw_generic_argument_of_or_and_intro_pattern
+    (pattern : Constrexpr.constr_expr Tactypes.or_and_intro_pattern_expr CAst.t)
+    : Genarg.raw_generic_argument =
+  let intro_pattern_action_expr = Tactypes.IntroOrAndPattern pattern.v in
+  let intro_pattern_expr =
+    Tactypes.IntroAction intro_pattern_action_expr |> CAst.make
+  in
+
+  raw_generic_argument_of_intro_pattern intro_pattern_expr
+
+let raw_generic_argument_of_lident (ident : Names.lident) :
+    Genarg.raw_generic_argument =
+  let ident_constrexpr =
+    Constrexpr.CRef (Libnames.qualid_of_lident ident, None) |> CAst.make
+  in
+  raw_generic_argument_of_open_constr ident_constrexpr
+
 let destruction_arg_of_raw_generic_argument (arg : Genarg.raw_generic_argument)
     :
     (Constrexpr.constr_expr * 'a Tactypes.bindings)

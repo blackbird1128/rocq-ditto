@@ -108,24 +108,6 @@ let attach_require_to_file (doc : Rocq_document.t) ~(require_text : string)
   attach_node_after_pred_in_file doc require_node filename ~reverse:true
     Syntax_node.is_require
 
-let raw_genarg_from_intro_pattern
-    (pattern : Constrexpr.constr_expr Tactypes.or_and_intro_pattern_expr CAst.t)
-    : Genarg.raw_generic_argument =
-  let intro_pattern_action_expr = Tactypes.IntroOrAndPattern pattern.v in
-  let intro_pattern_expr =
-    Tactypes.IntroAction intro_pattern_action_expr |> CAst.make
-  in
-
-  Raw_gen_args_converter.raw_generic_argument_of_intro_pattern
-    intro_pattern_expr
-
-let raw_genarg_from_lident (ident : Names.lident) : Genarg.raw_generic_argument
-    =
-  let ident_constrexpr =
-    Constrexpr.CRef (Libnames.qualid_of_lident ident, None) |> CAst.make
-  in
-  Raw_gen_args_converter.raw_generic_argument_of_open_constr ident_constrexpr
-
 let is_constrexpr_destructC_special_case (c : Constrexpr.constr_expr) =
   if is_constrexpr_c_app_named c "inner_pasch" then true
   else if is_constrexpr_c_app_named c "segment_construction" then true
@@ -156,7 +138,8 @@ let make_destructC_specialized
         match intro_pattern with
         | Some intro_pattern ->
             let intro_pattern_arg =
-              raw_genarg_from_intro_pattern intro_pattern
+              Raw_gen_args_converter.raw_generic_argument_of_or_and_intro_pattern
+                intro_pattern
             in
 
             Some
@@ -179,7 +162,10 @@ let make_destructC
     Ltac_plugin.Tacexpr.raw_tactic_expr =
   match intro_pattern with
   | Some intro_pattern ->
-      let intro_pattern_arg = raw_genarg_from_intro_pattern intro_pattern in
+      let intro_pattern_arg =
+        Raw_gen_args_converter.raw_generic_argument_of_or_and_intro_pattern
+          intro_pattern
+      in
       let kername = get_alias_kn DestructC_with_args |> Option.get in
       Ltac.make_alias_kername kername [ destruct_target; intro_pattern_arg ]
   | None ->
