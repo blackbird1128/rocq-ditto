@@ -250,6 +250,25 @@ let get_section_nodes (doc : t) (section_name : string) :
   in
   Option_utils.pair section_open section_end
 
+let get_node_section_close (doc : t) (node : Syntax_node.t) :
+    (Syntax_node.t, Error.t) result =
+  let* node_sections = sections_of_node doc node in
+  let node_inner_section = node_sections |> List_utils.head_opt in
+  let section_close_opt =
+    Option.map
+      (fun (inner_section : Names.variable) ->
+        let inner_section_str = Names.Id.to_string inner_section in
+        Option.map snd (get_section_nodes doc inner_section_str))
+      node_inner_section
+    |> Option.flatten
+  in
+  match section_close_opt with
+  | Some section_close -> Ok section_close
+  | None ->
+      List_utils.last doc.elements
+      |> Option_utils.to_result
+           ~none:(Error.string_to_or_error "Got an empty document as input")
+
 let shift_block_checked ~(line : int) ~(char : int)
     ?(pred : Syntax_node.t -> bool = fun _ -> true) (nodes : Syntax_node.t list)
     : (Syntax_node.t list, Error.t) result =

@@ -57,6 +57,9 @@ val split_at_id :
 val sections_of_node : t -> Syntax_node.t -> (Names.Id.t list, Error.t) result
 val get_section_nodes : t -> string -> (Syntax_node.t * Syntax_node.t) option
 
+val get_node_section_close :
+  t -> Syntax_node.t -> (Syntax_node.t, Error.t) result
+
 val remove_node_with_id :
   Uuidm.t -> ?remove_method:remove_method -> t -> (t, Error.t) result
 (** Remove a node with a specific ID from the document.

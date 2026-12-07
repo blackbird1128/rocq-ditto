@@ -191,25 +191,6 @@ let get_proof_local_requirements (proof_doc : Rocq_document.t) (p : Proof.t) :
            name_refs)
   | None -> Error.string_to_or_error "Could not find a proof term for the proof"
 
-let get_node_section_close (doc : Rocq_document.t) (node : Syntax_node.t) :
-    (Syntax_node.t, Error.t) result =
-  let* node_sections = Rocq_document.sections_of_node doc node in
-  let node_inner_section = node_sections |> List_utils.head_opt in
-  let section_close_opt =
-    Option.map
-      (fun (inner_section : Names.variable) ->
-        let inner_section_str = Names.Id.to_string inner_section in
-        Option.map snd (Rocq_document.get_section_nodes doc inner_section_str))
-      node_inner_section
-    |> Option.flatten
-  in
-  match section_close_opt with
-  | Some section_close -> Ok section_close
-  | None ->
-      List_utils.last doc.elements
-      |> Option_utils.to_result
-           ~none:(Error.string_to_or_error "Got an empty document as input")
-
 let make_synthetic_proof (proof : Proof.t) : (Proof.t, Error.t) result =
   match Proof.get_proof_name proof with
   | Some proof_name ->
@@ -354,7 +335,7 @@ let proof_replace_to_steps (orig_doc : Rocq_document.t) (pr : proof_replace) :
     in
 
     let* section_close =
-      get_node_section_close orig_doc replaced_proof.closing.node
+      Rocq_document.get_node_section_close orig_doc replaced_proof.closing.node
     in
 
     let* before_section_close_state =
