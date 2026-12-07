@@ -2,9 +2,12 @@ val attach_after_anchor :
   Uuidm.t -> Syntax_node.t list -> Transforming_step.t list * Uuidm.t
 
 val map_raw_tactic_expr_in_node :
+  ?recursive:bool ->
   (Ltac_plugin.Tacexpr.raw_tactic_expr -> Ltac_plugin.Tacexpr.raw_tactic_expr) ->
   Syntax_node.t ->
   Transforming_step.t option
+(** By default, apply the rewrite bottom-up to every tactic subexpression.
+    With [recursive:false], apply it once to the whole tactic expression. *)
 
 val map_definition_body :
   (Constrexpr.constr_expr -> Constrexpr.constr_expr) ->

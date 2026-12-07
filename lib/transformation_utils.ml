@@ -21,18 +21,21 @@ let attach_after_anchor (anchor_id : Uuidm.t) (nodes : Syntax_node.t list) :
   in
   (List.rev steps, next_anchor)
 
-let map_raw_tactic_expr_in_node
+let map_raw_tactic_expr_in_node ?(recursive = true)
     (f :
       Ltac_plugin.Tacexpr.raw_tactic_expr -> Ltac_plugin.Tacexpr.raw_tactic_expr)
     (node : Syntax_node.t) : Transforming_step.t option =
-  let+ raw_tac_expr = get_raw_tactic_expr node in
-  let raw_expr_mapped = Tacexpr_map.tacexpr_map f raw_tac_expr in
+  let+ command = get_ltac_command node in
+  let raw_tac_expr = command.raw_tactic_expr in
+  let raw_expr_mapped =
+    if recursive then Tacexpr_map.tacexpr_map f raw_tac_expr else f raw_tac_expr
+  in
   if raw_tac_expr = raw_expr_mapped then None
   else
-    let selector = get_goal_selector_opt node in
     let new_node =
-      Syntax_node.raw_tactic_expr_to_syntax_node raw_expr_mapped ?selector
-        node.range.start
+      Syntax_node.raw_tactic_expr_to_syntax_node raw_expr_mapped
+        ?selector:command.selector ?info_level:command.info_level
+        ~use_default:command.use_default node.range.start
     in
     Some (Replace (node.id, new_node))
 
