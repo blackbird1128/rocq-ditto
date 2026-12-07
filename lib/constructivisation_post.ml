@@ -11,6 +11,165 @@ type proof_replace = {
 
 let ( let* ) = Result.bind
 
+let make_assertNN ?closing_tactic (hyp : Names.Id.t)
+    (assert_expr : Constrexpr.constr_expr) : Ltac_plugin.Tacexpr.raw_tactic_expr
+    =
+  let open Ltac_plugin.Tacexpr in
+  let hyp_arg = Raw_gen_args_converter.raw_generic_argument_of_id hyp in
+  let term_arg =
+    Raw_gen_args_converter.raw_generic_argument_of_lconstr assert_expr
+  in
+  let args = [ TacGeneric (None, hyp_arg); TacGeneric (None, term_arg) ] in
+  let kind, args =
+    match closing_tactic with
+    | Some close -> (AssertNN_named_with_args, args @ [ Tacexp close ])
+    | None -> (AssertNN_named_no_args, args)
+  in
+  let kername = get_alias_kn kind |> Option.get in
+  CAst.make (TacAlias (kername, args))
+
+let replace_assert_by_assertNN
+    (assert_tac : Ltac_plugin.Tacexpr.raw_tactic_expr) :
+    Ltac_plugin.Tacexpr.raw_tactic_expr =
+  match assert_tac.v with
+  | Ltac_plugin.Tacexpr.TacAtom
+      (Ltac_plugin.Tacexpr.TacAssert
+         ( false,
+           true,
+           Some ptac_opt,
+           Some { v = IntroNaming (IntroIdentifier hyp); _ },
+           p_type )) ->
+      make_assertNN ?closing_tactic:ptac_opt hyp p_type
+  | _ -> assert_tac
+
+let uncomment_steps (comment_node : Syntax_node.t) :
+    (Syntax_node.t list, Error.t) result =
+  let uncommented_text =
+    Syntax_node.repr comment_node
+    |> String_utils.remove_prefix ~prefix:"(*"
+    |> String_utils.remove_suffix ~suffix:"*)"
+  in
+  Rocq_document.parse_template_string uncommented_text
+
+let replace_commented_proof (commented_proof : Proof.t) :
+    (Transforming_step.t list, Error.t) result =
+  match commented_proof.proof_steps with
+  | [ proof_command; first_comment; second_comment; commented_body ]
+    when Syntax_node.is_proof_command proof_command
+         && Syntax_node.is_comment first_comment
+         && Syntax_node.is_comment second_comment
+         && Syntax_node.is_comment commented_body ->
+      let* recovered_steps = uncomment_steps commented_body in
+      let attach_steps, _ =
+        Transformation_utils.attach_after_anchor proof_command.id
+          recovered_steps
+      in
+      let qed_node =
+        Syntax_node.syntax_node_of_string "Qed." Code_point.dummy
+        |> Result.get_ok
+      in
+
+      Ok
+        ([
+           Remove first_comment.id;
+           Remove second_comment.id;
+           Remove commented_body.id;
+         ]
+        @ attach_steps
+        @ [ Replace (commented_proof.closing.node.id, qed_node) ])
+  | _ ->
+      Error.format_to_or_error "Expected a blacklisted proof for %s"
+        (Syntax_node.repr commented_proof.opening)
+
+let stable_sp : Constrexpr.constr_expr =
+  CAst.make
+    (Constrexpr.CApp
+       ( Constrexpr_utils.make_ref "stable",
+         [ (Constrexpr_utils.make_ref "SP", None) ] ))
+
+let make_forall_sp (body : Constrexpr.constr_expr) : Constrexpr.constr_expr =
+  let binder =
+    Constrexpr.CLocalAssum
+      ( [ CAst.make (Names.Name (Names.Id.of_string "SP")) ],
+        None,
+        Constrexpr.Default Glob_term.Explicit,
+        CAst.make
+          (Constrexpr.CSort (None, Glob_term.UNamed [ (Constrexpr.CProp, 0) ]))
+      )
+  in
+
+  Constrexpr.CProdN ([ binder ], body) |> CAst.make
+
+let make_continuation (conclusion : Constrexpr.constr_expr) :
+    Constrexpr.constr_expr =
+  let inner_imp =
+    Constrexpr_utils.make_imp conclusion (Constrexpr_utils.make_ref "SP")
+  in
+  let outer_imp =
+    Constrexpr_utils.make_imp inner_imp (Constrexpr_utils.make_ref "SP")
+  in
+  let outer_outer_imp = Constrexpr_utils.make_imp stable_sp outer_imp in
+  let continuation = make_forall_sp outer_outer_imp in
+  continuation
+
+let extend_introsC (tac : Ltac_plugin.Tacexpr.raw_tactic_expr) :
+    Ltac_plugin.Tacexpr.raw_tactic_expr =
+  match tac.v with
+  | Ltac_plugin.Tacexpr.TacAlias (kername, tactic_args)
+    when is_introsC kername tactic_args -> (
+      let unmapped_args =
+        List.map
+          (fun expr ->
+            match expr with
+            | Ltac_plugin.Tacexpr.TacGeneric (_, x) -> x
+            | _ -> assert false)
+          tactic_args
+      in
+      let introsC_args =
+        List_utils.map_option
+          Raw_gen_args_converter.intro_pattern_of_raw_generic_argument
+          unmapped_args
+        |> Option.get
+      in
+
+      let extra_args =
+        List.map Intro_pattern.intro_pattern_of_varname [ "HC'"; "HSP'"; "HK'" ]
+      in
+      match make_introsC (introsC_args @ extra_args) with
+      | Some introsC -> introsC
+      | None -> tac)
+  | _ -> tac
+
+let rec map_extend_first_introsC (tac : Ltac_plugin.Tacexpr.raw_tactic_expr) :
+    Ltac_plugin.Tacexpr.raw_tactic_expr =
+  match tac.v with
+  | Ltac_plugin.Tacexpr.TacThen (left, right) ->
+      let mapped_left = map_extend_first_introsC left in
+      if mapped_left == left then tac
+      else
+        CAst.make ?loc:tac.loc
+          (Ltac_plugin.Tacexpr.TacThen (mapped_left, right))
+  | _ -> extend_introsC tac
+
+let to_by_proof (p : Proof.t) : (Transforming_step.t list, Error.t) result =
+  let* mapped_proof =
+    Proof.map_proof_conclusion make_continuation p
+    |> Option_utils.to_result ~none:(Error.string_to_or_error "ERR")
+  in
+
+  let first_tac = List.find Syntax_node.is_ltac p.proof_steps in
+  let mapped_first_tac =
+    Transformation_utils.map_raw_tactic_expr_in_node ~recursive:false
+      map_extend_first_introsC first_tac
+    |> Option_utils.to_list
+  in
+
+  (* let nn_asserts = *)
+  (*   map_raw_tactic_expr_steps_nodes replace_assert_by_assertNN *)
+  (*     (Proof.all_nodes p) *)
+  (* in *)
+  Ok (mapped_proof :: mapped_first_tac)
+
 let get_proof_local_requirements (proof_doc : Rocq_document.t) (p : Proof.t) :
     (string list, Error.t) result =
   let* proof_term_opt = Proof_term.of_proof proof_doc p in
@@ -261,18 +420,53 @@ let proof_replace_to_steps (orig_doc : Rocq_document.t) (pr : proof_replace) :
 
 let constructivisation_post (doc : Rocq_document.t) :
     (Transforming_step.t list, Error.t) result =
-  let sym_point_replace =
-    {
-      proof_filename = "Ch07_midpoint.v";
-      proof_name = "symmetric_point_construction";
-      new_proof_file = "SymPoint.v";
-      new_proof_aux = [ "ext" ];
-      new_stability_proofs =
-        [
-          "rightAngle_stab";
-          "perpendicularAt_stab";
-          "hypothesis_of_right_saccheri_quadrilaterals_stab";
-        ];
-    }
+  let open Pipeline in
+  let continuation_proof_names = [ "point_construction_different" ] in
+
+  let stage_uncomment_continuation_proofs : stage =
+    make_stage "uncomment continuation proofs" (fun doc ->
+        let* commented_proofs =
+          Rocq_document.get_proofs_named doc continuation_proof_names
+        in
+
+        List_utils.concat_map_result replace_commented_proof commented_proofs)
   in
-  proof_replace_to_steps doc sym_point_replace
+
+  let stage_replace_by_continuation : stage =
+    make_stage "replace extential proofs by continuation versions" (fun doc ->
+        let* continuation_proofs =
+          Rocq_document.get_proofs_named doc continuation_proof_names
+        in
+
+        List_utils.concat_map_result to_by_proof continuation_proofs)
+  in
+
+  let stage_replace_proof_manual : stage =
+    make_stage "stage replace proofs manually" (fun doc ->
+        let sym_point_replace =
+          {
+            proof_filename = "Ch07_midpoint.v";
+            proof_name = "symmetric_point_construction";
+            new_proof_file = "SymPoint.v";
+            new_proof_aux = [ "ext" ];
+            new_stability_proofs =
+              [
+                "rightAngle_stab";
+                "perpendicularAt_stab";
+                "hypothesis_of_right_saccheri_quadrilaterals_stab";
+              ];
+          }
+        in
+        proof_replace_to_steps doc sym_point_replace)
+  in
+
+  let* _, steps =
+    run_pipeline doc
+      [
+        stage_uncomment_continuation_proofs;
+        stage_replace_by_continuation;
+        stage_replace_proof_manual;
+      ]
+  in
+
+  Ok steps

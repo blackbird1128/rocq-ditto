@@ -194,6 +194,14 @@ let get_intros_cons_kername (arity : int) : Names.KerName.t option =
   | Error _ -> None
   | Ok raw -> Ltac.get_alias_kername raw
 
+let is_introsC (kername : Names.KerName.t)
+    (args :
+      Ltac_plugin.Tacexpr.r_dispatch Ltac_plugin.Tacexpr.gen_tactic_arg list) :
+    bool =
+  let arity = List.length args in
+  let matching_kername = get_intros_cons_kername arity in
+  Option.equal Names.KerName.equal (Some kername) matching_kername
+
 let tactype_bindings_to_constrexpr
     (binding : Constrexpr.constr_expr Tactypes.bindings) :
     Constrexpr.constr_expr option =
