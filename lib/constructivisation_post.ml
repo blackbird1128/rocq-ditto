@@ -69,17 +69,22 @@ let replace_commented_proof (commented_proof : Proof.t) :
         |> Result.get_ok
       in
 
+      (* Keep the comments in place so short nodes such as bullets push the
+         proof terminator down along with the rest of the original body. *)
       Ok
-        ([
-           Remove first_comment.id;
-           Remove second_comment.id;
-           Remove commented_body.id;
-         ]
-        @ attach_steps
-        @ [ Replace (commented_proof.closing.node.id, qed_node) ])
-  | _ ->
-      Error.format_to_or_error "Expected a blacklisted proof for %s"
-        (Syntax_node.repr commented_proof.opening)
+        (attach_steps
+        @ [
+            Remove first_comment.id;
+            Remove second_comment.id;
+            Remove commented_body.id;
+            Replace (commented_proof.closing.node.id, qed_node);
+          ])
+  | _ -> (
+      match commented_proof.closing.status with
+      | Proved -> Ok []
+      | _ ->
+          Error.format_to_or_error "Expected a blacklisted proof for %s"
+            (Syntax_node.repr commented_proof.opening))
 
 let stable_sp : Constrexpr.constr_expr =
   CAst.make
@@ -164,11 +169,11 @@ let to_by_proof (p : Proof.t) : (Transforming_step.t list, Error.t) result =
     |> Option_utils.to_list
   in
 
-  (* let nn_asserts = *)
-  (*   map_raw_tactic_expr_steps_nodes replace_assert_by_assertNN *)
-  (*     (Proof.all_nodes p) *)
-  (* in *)
-  Ok (mapped_proof :: mapped_first_tac)
+  let nn_asserts =
+    map_raw_tactic_expr_steps_nodes replace_assert_by_assertNN
+      (Proof.all_nodes p)
+  in
+  Ok ((mapped_proof :: mapped_first_tac) @ nn_asserts)
 
 let get_proof_local_requirements (proof_doc : Rocq_document.t) (p : Proof.t) :
     (string list, Error.t) result =
@@ -421,7 +426,9 @@ let proof_replace_to_steps (orig_doc : Rocq_document.t) (pr : proof_replace) :
 let constructivisation_post (doc : Rocq_document.t) :
     (Transforming_step.t list, Error.t) result =
   let open Pipeline in
-  let continuation_proof_names = [ "point_construction_different" ] in
+  let continuation_proof_names =
+    [ "point_construction_different"; "l4_14"; "l3_17"; "l4_5" ]
+  in
 
   let stage_uncomment_continuation_proofs : stage =
     make_stage "uncomment continuation proofs" (fun doc ->
@@ -457,7 +464,18 @@ let constructivisation_post (doc : Rocq_document.t) :
               ];
           }
         in
-        proof_replace_to_steps doc sym_point_replace)
+
+        (* let another_point_replace = *)
+        (*   { *)
+        (*     proof_filename = "bet.v"; *)
+        (*     proof_name = "another_point"; *)
+        (*     new_proof_file = "AnotherPoint.v"; *)
+        (*     new_proof_aux = [ "another_point_aux" ]; *)
+        (*     new_stability_proofs = []; *)
+        (*   } *)
+        (* in *)
+        let replacements = [ sym_point_replace (* another_point_replace  *) ] in
+        List_utils.concat_map_result (proof_replace_to_steps doc) replacements)
   in
 
   let* _, steps =
