@@ -24,6 +24,10 @@ val fold_left_result :
   ('acc -> 'a -> ('acc, 'e) result) -> 'acc -> 'a list -> ('acc, 'e) result
 
 val map_result : ('a -> ('b, 'e) result) -> 'a list -> ('b list, 'e) result
+
+val map2_result :
+  ('a -> 'b -> ('c, 'e) result) -> 'a list -> 'b list -> ('c list, 'e) result
+
 val exists_result : ('a -> (bool, 'e) result) -> 'a list -> (bool, 'e) result
 val filter_result : ('a -> (bool, 'e) result) -> 'a list -> ('a list, 'e) result
 val result_all : ('a, 'e) result list -> ('a list, 'e) result

@@ -137,6 +137,18 @@ let map_result (f : 'a -> ('b, 'e) result) (l : 'a list) : ('b list, 'e) result
   in
   aux [] l
 
+(* HACK: for now use exceptions, later add proper length missmatch arg to return error *)
+let map2_result (f : 'a -> 'b -> ('c, 'e) result) (xs : 'a list) (ys : 'b list)
+    =
+  let rec aux acc xs ys =
+    match (xs, ys) with
+    | [], [] -> Ok (List.rev acc)
+    | x :: xs, y :: ys -> (
+        match f x y with Ok z -> aux (z :: acc) xs ys | Error err -> Error err)
+    | _ -> invalid_arg "List_utils.map2_result"
+  in
+  aux [] xs ys
+
 let exists_result (p : 'a -> (bool, 'e) result) (l : 'a list) :
     (bool, 'e) result =
   let rec aux = function
