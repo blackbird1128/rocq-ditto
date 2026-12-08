@@ -138,8 +138,8 @@ let make_destructC_specialized
         match intro_pattern with
         | Some intro_pattern ->
             let intro_pattern_arg =
-              Raw_gen_args_converter.raw_generic_argument_of_or_and_intro_pattern
-                intro_pattern
+              Raw_gen_args_converter
+              .raw_generic_argument_of_or_and_intro_pattern intro_pattern
             in
 
             Some

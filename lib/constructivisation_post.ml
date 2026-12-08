@@ -9,6 +9,8 @@ type proof_replace = {
   new_stability_proofs : string list;
 }
 
+type attachDirection = Before | After
+
 let ( let* ) = Result.bind
 
 let make_assertNN ?closing_tactic (hyp : Names.Id.t)
@@ -270,7 +272,7 @@ let proof_replace_to_steps (orig_doc : Rocq_document.t) (pr : proof_replace) :
       List.filter
         (fun node ->
           match Syntax_node.synterp_expr node with
-          (* pray that someone doesnt import two things at once :] *)
+          (* HACK: pray that someone doesnt import two things at once :] *)
           | Some (VernacRequire (_, _, [ libname ])) ->
               let l, _ = libname in
               let basename = Libnames.qualid_basename l in
@@ -361,13 +363,16 @@ let proof_replace_to_steps (orig_doc : Rocq_document.t) (pr : proof_replace) :
       Rocq_document.get_proofs_named orig_doc previous_proof_names
     in
     (* here the previous proofs are ordered so the last one is the anchor point *)
-    let* anchor_node =
+    let* anchor_node, attach_direction =
       match List_utils.last previous_proofs with
-      | Some last_proof -> Ok last_proof.closing.node
+      | Some last_proof -> Ok (last_proof.closing.node, After)
       | None ->
-          List_utils.last orig_doc.elements
-          |> Option_utils.to_result
-               ~none:(Error.string_to_or_error "should not happen 3")
+          let* last_node =
+            List_utils.last orig_doc.elements
+            |> Option_utils.to_result
+                 ~none:(Error.string_to_or_error "should not happen")
+          in
+          Ok (last_node, Before)
     in
 
     let* attach_new_require_steps =
@@ -377,13 +382,23 @@ let proof_replace_to_steps (orig_doc : Rocq_document.t) (pr : proof_replace) :
     in
 
     let aux_proofs_attach_steps, replacement_anchor_id =
-      Transformation_utils.attach_after_anchor anchor_node.id
-        pr_aux_proofs_nodes
+      match attach_direction with
+      | Before ->
+          Transformation_utils.attach_before_anchor anchor_node.id
+            pr_aux_proofs_nodes
+      | After ->
+          Transformation_utils.attach_after_anchor anchor_node.id
+            pr_aux_proofs_nodes
     in
 
     let replacement_proof_attach_steps, replaced_proof_anchor =
-      Transformation_utils.attach_after_anchor replacement_anchor_id
-        (Proof.all_nodes pr_proof)
+      match attach_direction with
+      | Before ->
+          Transformation_utils.attach_after_anchor replacement_anchor_id
+            (Proof.all_nodes pr_proof)
+      | After ->
+          Transformation_utils.attach_after_anchor replacement_anchor_id
+            (Proof.all_nodes pr_proof)
     in
 
     let stability_proofs_attach_steps, _ =
@@ -408,7 +423,16 @@ let constructivisation_post (doc : Rocq_document.t) :
     (Transforming_step.t list, Error.t) result =
   let open Pipeline in
   let continuation_proof_names =
-    [ "point_construction_different"; "l4_14"; "l3_17"; "l4_5" ]
+    [
+      "point_construction_different";
+      "l4_14";
+      "l3_17";
+      "l4_5";
+      (* Ch05 *)
+      "l5_5_1";
+      "l5_5_2";
+      "l5_6";
+    ]
   in
 
   let stage_uncomment_continuation_proofs : stage =
@@ -446,16 +470,16 @@ let constructivisation_post (doc : Rocq_document.t) :
           }
         in
 
-        (* let another_point_replace = *)
-        (*   { *)
-        (*     proof_filename = "bet.v"; *)
-        (*     proof_name = "another_point"; *)
-        (*     new_proof_file = "AnotherPoint.v"; *)
-        (*     new_proof_aux = [ "another_point_aux" ]; *)
-        (*     new_stability_proofs = []; *)
-        (*   } *)
-        (* in *)
-        let replacements = [ sym_point_replace (* another_point_replace  *) ] in
+        let another_point_replace =
+          {
+            proof_filename = "bet.v";
+            proof_name = "another_point";
+            new_proof_file = "AnotherPoint.v";
+            new_proof_aux = [ "another_point_aux" ];
+            new_stability_proofs = [];
+          }
+        in
+        let replacements = [ sym_point_replace; another_point_replace ] in
         List_utils.concat_map_result (proof_replace_to_steps doc) replacements)
   in
 
