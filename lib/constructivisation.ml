@@ -449,30 +449,27 @@ let replace_apply_by_applyC (x : Ltac_plugin.Tacexpr.raw_tactic_expr) :
   match x.v with
   | TacAtom
       (TacApply
-         (_advanced_flag, is_eapply, [ (_clear_flag, term_with_bindings) ], []))
-    ->
-      let term, _term_bindings = term_with_bindings in
-      let term_funname = get_fun_name_in_constrexpr term |> Option.get in
-      let funname_string = Libnames.string_of_qualid term_funname in
-
-      if List.mem funname_string [ "inner_pasch"; "segment_construction" ] then
-        let kername =
-          (if is_eapply then get_alias_kn EapplyC else get_alias_kn ApplyC)
-          |> Option.get
-        in
-
-        let new_funname = String.cat "by_" funname_string in
-        let renamed_fun_constrexpr =
-          Constrexpr_utils.replace_fun_name_in_constrexpr funname_string
-            new_funname term
-        in
-
-        let open_constr_arg =
-          Raw_gen_args_converter.raw_generic_argument_of_open_constr
-            renamed_fun_constrexpr
-        in
-        Ltac.make_alias_kername kername [ open_constr_arg ]
-      else x
+         ( _advanced_flag,
+           is_eapply,
+           [ (_clear_flag, (term, _term_bindings)) ],
+           [] )) -> (
+      match
+        get_fun_name_in_constrexpr term
+        |> Option.map Libnames.string_of_qualid
+      with
+      | Some (("inner_pasch" | "segment_construction") as funname) ->
+          let tactic_kind = if is_eapply then EapplyC else ApplyC in
+          let kername = get_alias_kn tactic_kind |> Option.get in
+          let renamed_term =
+            Constrexpr_utils.replace_fun_name_in_constrexpr funname
+              ("by_" ^ funname) term
+          in
+          let open_constr_arg =
+            Raw_gen_args_converter.raw_generic_argument_of_open_constr
+              renamed_term
+          in
+          Ltac.make_alias_kername kername [ open_constr_arg ]
+      | _ -> x)
   | _ -> x
 
 let replace_destruct_fun_with_destructC
