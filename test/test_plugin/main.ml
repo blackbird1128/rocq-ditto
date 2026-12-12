@@ -4,30 +4,13 @@ open Ditto.Proof
 open Ditto.Syntax_node
 open Ditto_test_support.Test_support
 
-let document_to_range_representation_pairs (doc : Rocq_document.t) :
-    (string * Code_range.t) list =
-  List.map (fun node -> (Syntax_node.repr node, node.range)) doc.elements
+type test = {
+  filename : string;
+  description : string;
+  run : Doc.t -> unit -> unit;
+}
 
-let parse_json_target (json : Yojson.Safe.t) : (string * Code_range.t) list =
-  let open Yojson.Safe.Util in
-  json |> to_list
-  |> List.map (fun elem ->
-      let range =
-        Code_range.of_yojson (member "range" elem)
-        |> expect_ok ~context:"Parsing target range" ~pp_error:Fmt.string
-      in
-      let repr = to_string (member "repr" elem) in
-      (repr, range))
-
-let get_target (uri_str : string) =
-  let uri_str_without_ext = Filename.remove_extension uri_str in
-  let target = uri_str_without_ext ^ "_target.v.target.json" in
-  let target_doc = Yojson.Safe.from_file target in
-  parse_json_target target_doc
-
-let create_fixed_test (test_text : string) (f : Doc.t -> unit -> unit)
-    (doc : Doc.t) =
-  Alcotest.test_case test_text `Quick (f doc)
+let test filename description run = { filename; description; run }
 
 let test_parsing_ex1 (doc : Doc.t) () : unit =
   check_parsing [ "Compute 1 + 1." ] doc ()
@@ -561,307 +544,94 @@ let test_id_assign_document (doc : Doc.t) () : unit =
   check_list_unique ~eq:Uuidm.equal ~pp:Uuidm.pp nodes_ids
 
 let test_removing_and_leaving_blank (doc : Doc.t) () : unit =
-  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-
-  let second_node = expect_nth_default 3 doc.elements in
-  let parsed_target = get_target uri_str in
-
-  let new_doc =
-    expect_result_ok
-      (Rocq_document.remove_node_with_id ~remove_method:LeaveBlank
-         second_node.id doc)
-  in
-  let new_doc_res = document_to_range_representation_pairs new_doc in
-
-  Alcotest.(check (list (pair string range_testable)))
-    "The two lists should be the same" parsed_target new_doc_res
+  remove_node_test ~remove_method:LeaveBlank 3 doc ()
 
 let test_removing_and_leaving_blank_multiple_line_nodes (doc : Doc.t) () : unit
     =
-  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-
-  let second_node = expect_nth_default 1 doc.elements in
-  let parsed_target = get_target uri_str in
-
-  let new_doc =
-    expect_result_ok
-      (Rocq_document.remove_node_with_id ~remove_method:LeaveBlank
-         second_node.id doc)
-  in
-  let new_doc_res = document_to_range_representation_pairs new_doc in
-
-  Alcotest.(check (list (pair string range_testable)))
-    "The two lists should be the same" parsed_target new_doc_res
+  remove_node_test ~remove_method:LeaveBlank 1 doc ()
 
 let test_removing_and_leaving_blank_middle_of_line (doc : Doc.t) () : unit =
-  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-
-  let fourth_node = expect_nth_default 4 doc.elements in
-  let parsed_target = get_target uri_str in
-
-  let new_doc =
-    expect_result_ok
-      (Rocq_document.remove_node_with_id ~remove_method:LeaveBlank
-         fourth_node.id doc)
-  in
-  let new_doc_res = document_to_range_representation_pairs new_doc in
-
-  Alcotest.(check (list (pair string range_testable)))
-    "The two lists should be the same" parsed_target new_doc_res
+  remove_node_test ~remove_method:LeaveBlank 4 doc ()
 
 let test_removing_only_node_on_line (doc : Doc.t) () : unit =
-  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-
-  let parsed_target = get_target uri_str in
-
-  let first_node_id =
-    (expect_head ~context:"Expected non-empty list" doc.elements).id
-  in
-
-  let new_doc =
-    expect_result_ok (Rocq_document.remove_node_with_id first_node_id doc)
-  in
-  let new_doc_res = document_to_range_representation_pairs new_doc in
-
-  Alcotest.(check (list (pair string range_testable)))
-    "The two lists should be the same" parsed_target new_doc_res
+  remove_node_test ~remove_method:ShiftNode 0 doc ()
 
 let test_removing_multiple_line_node (doc : Doc.t) () : unit =
-  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-
-  let second_node = expect_nth_default 1 doc.elements in
-  let parsed_target = get_target uri_str in
-
-  let new_doc =
-    expect_result_ok (Rocq_document.remove_node_with_id second_node.id doc)
-  in
-  let new_doc_res = document_to_range_representation_pairs new_doc in
-
-  Alcotest.(check (list (pair string range_testable)))
-    "The two lists should be the same" parsed_target new_doc_res
+  remove_node_test ~remove_method:ShiftNode 1 doc ()
 
 let test_removing_node_middle_of_line (doc : Doc.t) () : unit =
-  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-  let parsed_target = get_target uri_str in
-
-  let second_node = expect_nth_default 1 doc.elements in
-  let new_doc =
-    expect_result_ok (Rocq_document.remove_node_with_id second_node.id doc)
-  in
-  let new_doc_res = document_to_range_representation_pairs new_doc in
-  Alcotest.(check (list (pair string range_testable)))
-    "The two lists should be the same" parsed_target new_doc_res
+  remove_node_test ~remove_method:ShiftNode 1 doc ()
 
 let test_removing_node_with_one_node_left_same_line (doc : Doc.t) () : unit =
-  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-  let parsed_target = get_target uri_str in
-
-  let removed_node = expect_nth_default 4 doc.elements in
-  let new_doc =
-    expect_result_ok (Rocq_document.remove_node_with_id removed_node.id doc)
-  in
-  let new_doc_res = document_to_range_representation_pairs new_doc in
-  Alcotest.(check (list (pair string range_testable)))
-    "The two lists should be the same" parsed_target new_doc_res
+  remove_node_test ~remove_method:ShiftNode 4 doc ()
 
 let test_adding_node_on_empty_line (doc : Doc.t) () : unit =
-  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-  let parsed_target = get_target uri_str in
-
   let start_point = point ~line:1 ~char:0 in
-
-  let node =
-    expect_result_ok
-      (Syntax_node.syntax_node_of_string "Compute 2." start_point)
-  in
-  let new_doc = Rocq_document.insert_node node doc in
-  let new_doc_res = Result.map document_to_range_representation_pairs new_doc in
-
-  Alcotest.(check (result (list (pair string range_testable)) error_testable))
-    "The two list should be the same " (Ok parsed_target) new_doc_res
+  let node = node ~start:start_point "Compute 2." in
+  add_node_test ~shift_method:ShiftVertically node doc ()
 
 let test_adding_node_before_busy_line (doc : Doc.t) () : unit =
-  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-  let parsed_target = get_target uri_str in
-
   let start_point = point ~line:1 ~char:0 in
   let node = node ~start:start_point "Compute 2." in
-
-  let new_doc = Rocq_document.insert_node node doc in
-  let new_doc_res = Result.map document_to_range_representation_pairs new_doc in
-
-  Alcotest.(check (result (list (pair string range_testable)) error_testable))
-    "The two list should be the same " (Ok parsed_target) new_doc_res
+  add_node_test ~shift_method:ShiftVertically node doc ()
 
 let test_adding_multiple_line_node (doc : Doc.t) () : unit =
-  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-  let parsed_target = get_target uri_str in
-
   let start_point = point ~line:2 ~char:0 in
   let node = node ~start:start_point "Compute 1\n        +\n        1." in
-
-  let new_doc = Rocq_document.insert_node node doc in
-  let new_doc_res = Result.map document_to_range_representation_pairs new_doc in
-
-  Alcotest.(check (result (list (pair string range_testable)) error_testable))
-    "The two list should be the same " (Ok parsed_target) new_doc_res
+  add_node_test ~shift_method:ShiftVertically node doc ()
 
 let test_adding_node_between (doc : Doc.t) () : unit =
-  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-  let parsed_target = get_target uri_str in
-
   let start_point = point ~line:1 ~char:11 in
   let node = node ~start:start_point "Compute 2." in
-
-  let new_doc =
-    Rocq_document.insert_node ~shift_method:ShiftHorizontally node doc
-  in
-  let new_doc_res = Result.map document_to_range_representation_pairs new_doc in
-
-  Alcotest.(check (result (list (pair string range_testable)) error_testable))
-    "The two list should be the same " (Ok parsed_target) new_doc_res
+  add_node_test ~shift_method:ShiftHorizontally node doc ()
 
 let test_adding_collision_next_line (doc : Doc.t) () : unit =
-  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-  let parsed_target = get_target uri_str in
-
   let start_point = point ~line:2 ~char:0 in
   let node = node ~start:start_point "Compute 1\n+\n1." in
 
-  let new_doc = Rocq_document.insert_node node doc in
-  let new_doc_res = Result.map document_to_range_representation_pairs new_doc in
-
-  Alcotest.(check (result (list (pair string range_testable)) error_testable))
-    "The two list should be the same " (Ok parsed_target) new_doc_res
+  add_node_test ~shift_method:ShiftVertically node doc ()
 
 let test_adding_node_colliding_many (doc : Doc.t) () : unit =
-  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-  let parsed_target = get_target uri_str in
-
   let start_point = point ~line:6 ~char:2 in
   let node = node ~start:start_point "Compute 1 +\n  2 + 3 + 4\n  + 5 + 6." in
 
-  let new_doc = Rocq_document.insert_node node doc in
-  let new_doc_res = Result.map document_to_range_representation_pairs new_doc in
-
-  Alcotest.(check (result (list (pair string range_testable)) error_testable))
-    "The two list should be the same " (Ok parsed_target) new_doc_res
+  add_node_test ~shift_method:ShiftVertically node doc ()
 
 let test_replacing_single_node_on_line (doc : Doc.t) () : unit =
-  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-  let parsed_target = get_target uri_str in
-
   let start_point = point ~line:2 ~char:0 in
   let node = node ~start:start_point "Compute 42." in
-
-  let second_node_id = (expect_nth_default 1 doc.elements).id in
-
-  let new_doc = Rocq_document.replace_node second_node_id node doc in
-  let new_doc_res = Result.map document_to_range_representation_pairs new_doc in
-
-  Alcotest.(check (result (list (pair string range_testable)) error_testable))
-    "The two list should be the same " (Ok parsed_target) new_doc_res
+  replace_node_test 1 node doc ()
 
 let test_replacing_first_node_on_line (doc : Doc.t) () : unit =
-  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-  let parsed_target = get_target uri_str in
-
   let start_point = point ~line:2 ~char:0 in
   let node = node ~start:start_point "Compute 123." in
 
-  let second_node_id = (expect_nth_default 1 doc.elements).id in
-
-  let new_doc = Rocq_document.replace_node second_node_id node doc in
-  let new_doc_res = Result.map document_to_range_representation_pairs new_doc in
-
-  Alcotest.(check (result (list (pair string range_testable)) error_testable))
-    "The two list should be the same " (Ok parsed_target) new_doc_res
+  replace_node_test 1 node doc ()
 
 let test_replacing_node_in_middle_of_line (doc : Doc.t) () : unit =
-  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-  let parsed_target = get_target uri_str in
-
   let start_point = point ~line:2 ~char:11 in
   let node = node ~start:start_point "Compute 123456." in
 
-  let third_node_id = (expect_nth_default 2 doc.elements).id in
-
-  let new_doc = Rocq_document.replace_node third_node_id node doc in
-  let new_doc_res = Result.map document_to_range_representation_pairs new_doc in
-
-  Alcotest.(check (result (list (pair string range_testable)) error_testable))
-    "The two list should be the same " (Ok parsed_target) new_doc_res
+  replace_node_test 2 node doc ()
 
 let test_replacing_node_end_of_line (doc : Doc.t) () : unit =
-  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-  let parsed_target = get_target uri_str in
-
   let start_point = point ~line:2 ~char:22 in
   let node = node ~start:start_point "Compute 12345." in
-
-  let fourth_node_id = (expect_nth_default 3 doc.elements).id in
-
-  let new_doc = Rocq_document.replace_node fourth_node_id node doc in
-  let new_doc_res = Result.map document_to_range_representation_pairs new_doc in
-
-  Alcotest.(check (result (list (pair string range_testable)) error_testable))
-    "The two list should be the same " (Ok parsed_target) new_doc_res
+  replace_node_test 3 node doc ()
 
 let test_replacing_smaller_node_with_bigger_node (doc : Doc.t) () : unit =
-  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-  let parsed_target = get_target uri_str in
-
   let start_point = point ~line:1 ~char:0 in
   let node =
     node ~start:start_point "Theorem th : forall n : nat,\nn + 0 = n."
   in
-
-  let first_node_id =
-    (expect_head ~context:"Expected non-empty list" doc.elements).id
-  in
-
-  let new_doc = Rocq_document.replace_node first_node_id node doc in
-  let new_doc_res = Result.map document_to_range_representation_pairs new_doc in
-
-  Alcotest.(check (result (list (pair string range_testable)) error_testable))
-    "The two list should be the same" (Ok parsed_target) new_doc_res
+  replace_node_test 0 node doc ()
 
 let test_replacing_bigger_node_with_smaller_node (doc : Doc.t) () : unit =
-  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-  let parsed_target = get_target uri_str in
-
   let start_point = point ~line:1 ~char:0 in
   let node =
     node ~start:start_point "Theorem th : forall n : nat, n + 0 = n."
   in
-
-  let first_node_id =
-    (expect_head ~context:"Expected non-empty list" doc.elements).id
-  in
-
-  let new_doc = Rocq_document.replace_node first_node_id node doc in
-  let new_doc_res = Result.map document_to_range_representation_pairs new_doc in
-  Alcotest.(check (result (list (pair string range_testable)) error_testable))
-    "The two list should be the same" (Ok parsed_target) new_doc_res
+  replace_node_test 0 node doc ()
 
 let test_replacing_block_by_other_block (doc : Doc.t) () : unit =
   let uri_str = Lang.LUri.File.to_string_uri doc.uri in
@@ -1597,536 +1367,356 @@ let test_parse_proof_with_bullets_to_proof_tree (doc : Doc.t) () : unit =
       (result sexp_testable error_testable)
       "Tree should match the expected tree" (Ok expected_tree) proof_tree_sexp)
 
-let setup_test_table table (doc : Doc.t) =
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "Check if is_auto detect \"auto.\""
-       test_is_auto_simple_auto doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "Check if is_auto detect \"auto 3.\""
-       test_is_auto_auto_three doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "Check that is_auto doesn't detect trivial"
-       test_not_is_auto_trivial doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "Check that is_auto doesn't detect eauto"
-       test_not_is_auto_eauto doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "Check that is_auto doesn't detect composed auto"
-       test_not_is_auto_composed doc);
+let tests =
+  [
+    test "test_dummy.v" "Check if is_auto detect \"auto.\""
+      test_is_auto_simple_auto;
+    test "test_dummy.v" "Check if is_auto detect \"auto 3.\""
+      test_is_auto_auto_three;
+    test "test_dummy.v" "Check that is_auto doesn't detect trivial"
+      test_not_is_auto_trivial;
+    test "test_dummy.v" "Check that is_auto doesn't detect eauto"
+      test_not_is_auto_eauto;
+    test "test_dummy.v" "Check that is_auto doesn't detect composed auto"
+      test_not_is_auto_composed;
+    test "test_dummy.v" "Check if is_exists detect \"exists X.\""
+      test_is_exists_simple;
+    test "test_dummy.v" "Check that is_exists doesn't detect eexists"
+      test_not_is_exists_eexists;
+    test "test_dummy.v" "Check that is_intros detect \"intros.\""
+      test_is_intros_simple;
+    test "test_dummy.v" "Check that is_intros detect \"intros A B C.\""
+      test_is_intros_with_params;
+    test "test_dummy.v" "Check that is_intros detect \"intros [A | B].\""
+      test_is_intros_with_intro_pattern;
+    test "test_dummy.v" "Check that is_intros detect \"intros A B C [D | E].\""
+      test_is_intros_with_nested_intro_pattern;
+    test "test_dummy.v" "Check if reformat keep the same id"
+      test_reformat_keep_id;
+    test "test_dummy.v" "test creating a simple node without error"
+      test_creating_valid_syntax_node_from_string;
+    test "test_dummy.v" "test creating an invalid node"
+      test_creating_invalid_syntax_node_from_string;
+    test "ex_rename_definition_notation_state.v"
+      "test creating a syntax node that depends on the state"
+      test_of_coq_ast_in_state;
+    test "test_dummy.v" "test creating a proof with no nodes"
+      test_creating_invalid_proof_not_enough_nodes_zero;
+    test "test_dummy.v" "test creating a proof with an invalid starting node"
+      test_creating_a_proof_invalid_starting_node;
+    test "test_dummy.v" "test creating a proof with an invalid ending node"
+      test_creating_a_proof_invalid_closing_node;
+    test "test_dummy.v" "test creating a then b from AST (a;b)"
+      test_creating_simple_a_then_b;
+    test "test_dummy.v" "test creating a then b from ambiguous expression"
+      test_creating_a_then_b_assert_by;
+    test "test_dummy.v" "test creating a thens b from AST (a;[b])"
+      test_creating_simple_a_thens_b;
+    test "test_dummy.v" "test creating a thens nothing"
+      test_creating_a_thens_nothing;
+    test "test_dummy.v" "test getting a Goal_select_view.t from all:tactic"
+      test_get_goal_select_all;
+    test "test_dummy.v" "test getting a Goal_select_view from n:tactic"
+      test_goal_select_nth_selector;
+    test "test_dummy.v" "test getting a Goal_select_view from a,b:tactic"
+      test_goal_select_single_range;
+    test "test_dummy.v" "test getting a Goal_select_view from a-b,c-d:tactic"
+      test_goal_select_multiple_selector;
+    test "test_dummy.v" "test dropping a goal selector from a tactic"
+      test_drop_goal_selector_nth;
+    test "test_dummy.v" "test adding the goal selector: SelectAlreadyFocused"
+      test_creating_select_already_focused;
+    test "ex_goal_selecting_one.v"
+      "test applying a single Goal_select_view to a list of goals"
+      test_selecting_first_goal_with_goal_select;
+    test "ex_goal_selecting_all.v"
+      "test apply an all selecting Goal_select_view to a list of goals"
+      test_selecting_all_goal_with_goal_select;
+    test "test_dummy.v" "test checking if detecting \"Proof with\" is correct"
+      test_detecting_proof_with;
+    test "test_dummy.v"
+      "test checking if detecting Proof with doesnt detect normal Proof \
+       commands"
+      test_not_detecting_simple_proof_command_with_proof_with;
+    test "ex_proof_tree1.v"
+      "test counting the goals of each steps of a simple proof"
+      test_count_goals_simple_proof_without_focus;
+    test "ex_proof_tree2.v"
+      "test counting the goals of each steps of a proof with bullets"
+      test_count_goals_proof_with_bullets_without_focus;
+    test "ex_proof_with_brackets.v"
+      "test counting the goals of a proof with brackets"
+      test_count_goals_proof_with_brackets_without_focus;
+    test "ex_proof_brackets_bullets.v"
+      "test counting the goals of a proof with brackets and bullets"
+      test_count_goals_proof_with_brackets_bullets_without_focus;
+    test "ex_proof_nested_bullets.v"
+      "test counting the goals of a proof with nested bullets"
+      test_count_goals_proof_with_nested_bullets_without_focus;
+    test "ex_proof_tree1.v" "test creating a simple proof tree"
+      test_parse_simple_proof_to_proof_tree;
+    test "ex_proof_tree2.v" "test creating a proof tree with bullets"
+      test_parse_proof_with_bullets_to_proof_tree;
+    test "ex_parsing1.v" "test parsing ex 1" test_parsing_ex1;
+    test "ex_parsing2.v" "test parsing ex 2" test_parsing_ex2;
+    test "ex_parsing2.v" "test parsing basic proof properties ex 2"
+      test_proof_parsing_ex2;
+    test "ex_admit.v" "test parsing admitted proof" test_parsing_admit;
+    test "ex_definition1.v" "test parsing defined proof" test_parsing_defined;
+    test "ex_function1.v" "test parsing function proof" test_parsing_function;
+    test "ex_abort1.v" "test parsing aborted proof 1" test_parsing_abort1;
+    test "ex_abort2.v" "test parsing aborted proof 2" test_parsing_abort2;
+    test "ex_instance1.v" "test parsing an instance proof" test_parsing_instance;
+    test "ex_unicode.v" "test parsing a file containing Unicode"
+      test_parsing_unicode;
+    test "ex_parsing2.v" "test names and steps retrival ex 2"
+      test_proof_parsing_name_and_steps_ex2;
+    test "ex_parsing3.v" "test parsing of two proofs ex3"
+      test_proof_parsing_multiple_proofs_ex3;
+    test "ex_parsing4.v" "test parsing single comment" test_parsing_comment_ex4;
+    test "ex_parsing5.v" "test parsing multiple complex comments"
+      test_parsing_multiples_comments_ex5;
+    test "ex_parsing6.v" "test parsing embedded comments"
+      test_parsing_embedded_comments_ex6;
+    test "ex_parsing7.v" "test parsing weird comments"
+      test_parsing_weird_comments_ex7;
+    test "not_parsing_in_star_as_comment.v"
+      "test not parsing star as a comment ) "
+      test_parsing_in_then_star_then_parenthesis;
+    test "ex_id_assign1.v"
+      "test that node are uniquely assigned an ID in the document"
+      test_id_assign_document;
+    test "ex_id_assign2.v"
+      "test that node are uniquely assigned an ID in a simple proof"
+      test_id_assign_document;
+    test "ex_id_assign3.v"
+      "test that node are uniquely assigned an ID with comments"
+      test_id_assign_document;
+    test "ex_removing1.v" "test removing only node on a line"
+      test_removing_only_node_on_line;
+    test "ex_removing2.v" "test removing a node spanning multiple lines"
+      test_removing_multiple_line_node;
+    test "ex_removing3.v" "test removing a node in the middle of a line"
+      test_removing_node_middle_of_line;
+    test "ex_removing4.v" "test removing a node on the right of a line"
+      test_removing_node_with_one_node_left_same_line;
+    test "ex_removing_and_leaving_blank1.v"
+      "test removing a node and leaving blank" test_removing_and_leaving_blank;
+    test "ex_removing_and_leaving_blank2.v"
+      "test removing a multi-lines node and leave it blank"
+      test_removing_and_leaving_blank_multiple_line_nodes;
+    test "ex_removing_and_leaving_blank3.v"
+      "test removing a node and leaving a blank in the middle of a line"
+      test_removing_and_leaving_blank_middle_of_line;
+    test "ex_adding1.v" "test searching node" test_searching_node;
+    test "ex_adding1.v" "test adding new nodes on an empty line"
+      test_adding_node_on_empty_line;
+    test "ex_adding2.v" "test adding new node on a filled line"
+      test_adding_node_before_busy_line;
+    test "ex_adding3.v" "test adding a new node spanning multiple lines"
+      test_adding_multiple_line_node;
+    test "ex_adding4.v" "test adding a node between two nodes on the same line"
+      test_adding_node_between;
+    test "ex_adding5.v" "test adding a node that will collide on another line"
+      test_adding_collision_next_line;
+    test "ex_adding6.v" "test adding a node that will collide with many nodes"
+      test_adding_node_colliding_many;
+    test "ex_replacing1.v" "test replacing the single node on one line"
+      test_replacing_single_node_on_line;
+    test "ex_replacing2.v" "test replacing the first node on one line"
+      test_replacing_first_node_on_line;
+    test "ex_replacing3.v" "test replacing a node in the middle of a line"
+      test_replacing_node_in_middle_of_line;
+    test "ex_replacing4.v" "test replacing a node with some spaces after"
+      test_replacing_node_end_of_line;
+    test "ex_replacing5.v" "test replacing a node with a bigger node"
+      test_replacing_smaller_node_with_bigger_node;
+    test "ex_replacing6.v" "test replacing a node with a smaller node"
+      test_replacing_bigger_node_with_smaller_node;
+    test "ex_replacing7.v"
+      "test replacing a theorem block with another theorem block"
+      test_replacing_block_by_other_block;
+    test "ex_attach_line_after_end.v"
+      "test attaching a node after the last node" test_attach_node_after_end_doc;
+    test "ex_attach_line_before_end.v"
+      "test attaching a node before the last node"
+      test_attach_node_before_node_end;
+    test "ex_attach_same_line_end.v"
+      "test attaching a node on the last node's line"
+      test_attach_node_same_line_node_end;
+    (* test "ex_attach_line_after_multiline_anchor.v" "test attaching a node on the line after a multiline anchor" test_attach_node_line_after_multiline_anchor; *)
+    test "ex_add_proof_node_simple.v"
+      "test adding a Proof node to a simple proof"
+      test_add_proof_node_simple_proof;
+    test "ex_add_proof_node_comment_before_existing.v"
+      "test preserving a Proof node after a comment"
+      test_add_proof_node_simple_proof;
+    test "ex_add_proof_node_comment_before_tac.v"
+      "test adding a Proof node before a comment and tactic"
+      test_add_proof_node_simple_proof;
+    test "ex_add_proof_node_empty.v" "test preserving an empty proof body"
+      test_add_proof_node_empty_proof;
+    test "ex_add_proof_node_comment_empty.v"
+      "test preserving a comment-only proof body"
+      test_add_proof_node_empty_proof;
+    test "ex_admit_transform_simple.v" "test admitting a simple proof"
+      test_admit_simple_proof;
+    test "ex_admit_transform_no_op.v" "test admitting an already admitted proof"
+      test_admit_admitted_proof;
+    test "ex_admit_transform_aborted_proof.v" "test admitting an aborted proof"
+      test_admit_aborted_proof;
+    test "ex_admit_and_comment_simple.v"
+      "test admitting and commenting a simple proof"
+      test_admit_and_comment_simple;
+    test "ex_auto1.v" "test replacing simple auto with all the taken steps"
+      test_replacing_simple_auto_by_steps;
+    test "ex_auto2.v" "test replacing branching auto with all the taken steps"
+      test_replace_multiple_branch_auto_by_steps;
+    test "ex_command_oneliner.v"
+      "test turning into a oneliner a proof with commands "
+      test_turn_into_oneliner_with_commands;
+    test "ex_curly_braces_oneliner.v"
+      "test turning into a oneliner a proof with curly braces"
+      test_turn_into_onliner_with_curly_braces;
+    test "ex_admit_oneliner.v"
+      "test turning into a oneliner an admitted proof (should do nothing)"
+      test_turn_into_oneliner_admitted;
+    (* TODO: Fix *)
+    (* test "ex_proof_with.v" "test turning into a oneliner a proof using Proof with" test_turn_into_oneliner_proof_with; *)
+    (* TODO: Fix *)
+    (* test "ex_goal_select_oneliner.v" "test turning into a oneliner a proof with a goal selector" test_turn_into_onliner_goal_select; *)
+    (* test "ex_match_oneliner.v" "test turning into a oneliner a proof with a match ltac" test_turn_into_onliner_match; *)
+    test "ex_explicit_intros.v"
+      "test making explicit the fresh variables of a simple intros"
+      explicit_fresh_variables_simple_intros;
+    test "ex_explicit_assert.v"
+      "test making explicit the fresh variables of a simple assert"
+      explicit_fresh_variables_simple_assert;
+    test "ex_explicit_induction.v"
+      "test making explicit the fresh variables of a simple induction"
+      explicit_fresh_variables_simple_induction;
+    test "ex_explicit_induction_list.v"
+      "test making explicit the fresh variables of a list induction"
+      explicit_fresh_variables_list_induction;
+    test "ex_explicit_induction_long_inductive.v"
+      "test making explicit the fresh variables of an induction with two \
+       induction hypotheses"
+      explicit_fresh_variables_two_induction_hypotheses;
+    test "ex_explicit_apply.v" "test making apply arguments explicit"
+      explicit_apply_simple;
+    test "ex_explicit_apply_already_explicit.v"
+      "test explicit apply leaves explicit args unchanged"
+      explicit_apply_already_explicit;
+    test "ex_explicit_apply_in_then.v" "test explicit apply inside a TacThen"
+      explicit_apply_in_tac_then;
+    test "ex_explicit_apply_nothing_deducible.v"
+      "text explicit apply nothing deducible" explicit_apply_nothing_deducible;
+    test "ex_explicit_apply_in_assert.v"
+      "test explicit apply inside an assert by" explicit_apply_in_assert;
+    test "ex_explicit_apply_with_simple.v" "test explicit simple apply with "
+      explicit_apply_with_simple;
+    test "ex_explicit_apply_partial.v" "test explicit apply with partial args"
+      explicit_apply_partial_args;
+    test "ex_explicit_apply_comma1.v"
+      "test explicit apply with multiple lemmas supplied"
+      explicit_apply_with_comma_simple;
+    test "ex_induction_to_destruct_simple.v"
+      "test a simple replacement of induction by destruct"
+      test_replacing_induction_by_destruct_simple;
+    test "ex_induction_to_destruct_tacthen.v"
+      "test replacing induction by destruct under TacThen"
+      test_replacing_induction_by_destruct_simple;
+    test "ex_induction_to_destruct_tacthens.v"
+      "test replacing induction by destruct under TacThens"
+      test_replacing_induction_by_destruct_simple;
+    test "ex_induction_to_destruct_prev_ih.v"
+      "test replacing induction by destruct with previous IH present"
+      test_replacing_induction_by_destruct_simple;
+    test "ex_induction_to_destruct_no_op.v"
+      "test replacing induction by destruct keeping induction"
+      test_replacing_induction_by_destruct_no_op;
+    (* test "ex_induction_to_destruct_subject_named_ih.v" "test replacing induction by destruct with IHx present" test_replacing_induction_by_destruct_existing_ih; *)
 
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "Check if is_exists detect \"exists X.\""
-       test_is_exists_simple doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "Check that is_exists doesn't detect eexists"
-       test_not_is_exists_eexists doc);
-
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "Check that is_intros detect \"intros.\""
-       test_is_intros_simple doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "Check that is_intros detect \"intros A B C.\""
-       test_is_intros_with_params doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "Check that is_intros detect \"intros [A | B].\""
-       test_is_intros_with_intro_pattern doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "Check that is_intros detect \"intros A B C [D | E].\""
-       test_is_intros_with_nested_intro_pattern doc);
-
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "Check if reformat keep the same id"
-       test_reformat_keep_id doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "test creating a simple node without error"
-       test_creating_valid_syntax_node_from_string doc);
-
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "test creating an invalid node"
-       test_creating_invalid_syntax_node_from_string doc);
-  Hashtbl.add table "ex_rename_definition_notation_state.v"
-    (create_fixed_test "test creating a syntax node that depends on the state"
-       test_of_coq_ast_in_state doc);
-
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "test creating a proof with no nodes"
-       test_creating_invalid_proof_not_enough_nodes_zero doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "test creating a proof with an invalid starting node"
-       test_creating_a_proof_invalid_starting_node doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "test creating a proof with an invalid ending node"
-       test_creating_a_proof_invalid_closing_node doc);
-
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "test creating a then b from AST (a;b)"
-       test_creating_simple_a_then_b doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "test creating a then b from ambiguous expression"
-       test_creating_a_then_b_assert_by doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "test creating a thens b from AST (a;[b])"
-       test_creating_simple_a_thens_b doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "test creating a thens nothing"
-       test_creating_a_thens_nothing doc);
-
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "test getting a Goal_select_view.t from all:tactic"
-       test_get_goal_select_all doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "test getting a Goal_select_view from n:tactic"
-       test_goal_select_nth_selector doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "test getting a Goal_select_view from a,b:tactic"
-       test_goal_select_single_range doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "test getting a Goal_select_view from a-b,c-d:tactic"
-       test_goal_select_multiple_selector doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "test dropping a goal selector from a tactic"
-       test_drop_goal_selector_nth doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "test adding the goal selector: SelectAlreadyFocused"
-       test_creating_select_already_focused doc);
-
-  Hashtbl.add table "ex_goal_selecting_one.v"
-    (create_fixed_test
-       "test applying a single Goal_select_view to a list of goals"
-       test_selecting_first_goal_with_goal_select doc);
-  Hashtbl.add table "ex_goal_selecting_all.v"
-    (create_fixed_test
-       "test apply an all selecting Goal_select_view to a list of goals"
-       test_selecting_all_goal_with_goal_select doc);
-
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test "test checking if detecting \"Proof with\" is correct"
-       test_detecting_proof_with doc);
-  Hashtbl.add table "test_dummy.v"
-    (create_fixed_test
-       "test checking if detecting Proof with doesnt detect normal Proof \
-        commands"
-       test_not_detecting_simple_proof_command_with_proof_with doc);
-
-  Hashtbl.add table "ex_proof_tree1.v"
-    (create_fixed_test "test counting the goals of each steps of a simple proof"
-       test_count_goals_simple_proof_without_focus doc);
-  Hashtbl.add table "ex_proof_tree2.v"
-    (create_fixed_test
-       "test counting the goals of each steps of a proof with bullets"
-       test_count_goals_proof_with_bullets_without_focus doc);
-  Hashtbl.add table "ex_proof_with_brackets.v"
-    (create_fixed_test "test counting the goals of a proof with brackets"
-       test_count_goals_proof_with_brackets_without_focus doc);
-  Hashtbl.add table "ex_proof_brackets_bullets.v"
-    (create_fixed_test
-       "test counting the goals of a proof with brackets and bullets"
-       test_count_goals_proof_with_brackets_bullets_without_focus doc);
-  Hashtbl.add table "ex_proof_nested_bullets.v"
-    (create_fixed_test "test counting the goals of a proof with nested bullets"
-       test_count_goals_proof_with_nested_bullets_without_focus doc);
-  Hashtbl.add table "ex_proof_tree1.v"
-    (create_fixed_test "test creating a simple proof tree"
-       test_parse_simple_proof_to_proof_tree doc);
-
-  Hashtbl.add table "ex_proof_tree2.v"
-    (create_fixed_test "test creating a proof tree with bullets"
-       test_parse_proof_with_bullets_to_proof_tree doc);
-  Hashtbl.add table "ex_parsing1.v"
-    (create_fixed_test "test parsing ex 1" test_parsing_ex1 doc);
-  Hashtbl.add table "ex_parsing2.v"
-    (create_fixed_test "test parsing ex 2" test_parsing_ex2 doc);
-  Hashtbl.add table "ex_parsing2.v"
-    (create_fixed_test "test parsing basic proof properties ex 2"
-       test_proof_parsing_ex2 doc);
-  Hashtbl.add table "ex_admit.v"
-    (create_fixed_test "test parsing admitted proof" test_parsing_admit doc);
-  Hashtbl.add table "ex_definition1.v"
-    (create_fixed_test "test parsing defined proof" test_parsing_defined doc);
-  Hashtbl.add table "ex_function1.v"
-    (create_fixed_test "test parsing function proof" test_parsing_function doc);
-  Hashtbl.add table "ex_abort1.v"
-    (create_fixed_test "test parsing aborted proof 1" test_parsing_abort1 doc);
-  Hashtbl.add table "ex_abort2.v"
-    (create_fixed_test "test parsing aborted proof 2" test_parsing_abort2 doc);
-  Hashtbl.add table "ex_instance1.v"
-    (create_fixed_test "test parsing an instance proof" test_parsing_instance
-       doc);
-  Hashtbl.add table "ex_unicode.v"
-    (create_fixed_test "test parsing a file containing Unicode"
-       test_parsing_unicode doc);
-
-  Hashtbl.add table "ex_parsing2.v"
-    (create_fixed_test "test names and steps retrival ex 2"
-       test_proof_parsing_name_and_steps_ex2 doc);
-  Hashtbl.add table "ex_parsing3.v"
-    (create_fixed_test "test parsing of two proofs ex3"
-       test_proof_parsing_multiple_proofs_ex3 doc);
-  Hashtbl.add table "ex_parsing4.v"
-    (create_fixed_test "test parsing single comment" test_parsing_comment_ex4
-       doc);
-  Hashtbl.add table "ex_parsing5.v"
-    (create_fixed_test "test parsing multiple complex comments"
-       test_parsing_multiples_comments_ex5 doc);
-  Hashtbl.add table "ex_parsing6.v"
-    (create_fixed_test "test parsing embedded comments"
-       test_parsing_embedded_comments_ex6 doc);
-  Hashtbl.add table "ex_parsing7.v"
-    (create_fixed_test "test parsing weird comments"
-       test_parsing_weird_comments_ex7 doc);
-  Hashtbl.add table "not_parsing_in_star_as_comment.v"
-    (create_fixed_test "test not parsing star as a comment ) "
-       test_parsing_in_then_star_then_parenthesis doc);
-
-  Hashtbl.add table "ex_id_assign1.v"
-    (create_fixed_test
-       "test that node are uniquely assigned an ID in the document"
-       test_id_assign_document doc);
-  Hashtbl.add table "ex_id_assign2.v"
-    (create_fixed_test
-       "test that node are uniquely assigned an ID in a simple proof"
-       test_id_assign_document doc);
-  Hashtbl.add table "ex_id_assign3.v"
-    (create_fixed_test
-       "test that node are uniquely assigned an ID with comments"
-       test_id_assign_document doc);
-
-  Hashtbl.add table "ex_removing1.v"
-    (create_fixed_test "test removing only node on a line"
-       test_removing_only_node_on_line doc);
-  Hashtbl.add table "ex_removing2.v"
-    (create_fixed_test "test removing a node spanning multiple lines"
-       test_removing_multiple_line_node doc);
-  Hashtbl.add table "ex_removing3.v"
-    (create_fixed_test "test removing a node in the middle of a line"
-       test_removing_node_middle_of_line doc);
-  Hashtbl.add table "ex_removing4.v"
-    (create_fixed_test "test removing a node on the right of a line"
-       test_removing_node_with_one_node_left_same_line doc);
-  Hashtbl.add table "ex_removing_and_leaving_blank1.v"
-    (create_fixed_test "test removing a node and leaving blank"
-       test_removing_and_leaving_blank doc);
-  Hashtbl.add table "ex_removing_and_leaving_blank2.v"
-    (create_fixed_test "test removing a multi-lines node and leave it blank"
-       test_removing_and_leaving_blank_multiple_line_nodes doc);
-  Hashtbl.add table "ex_removing_and_leaving_blank3.v"
-    (create_fixed_test
-       "test removing a node and leaving a blank in the middle of a line"
-       test_removing_and_leaving_blank_middle_of_line doc);
-  Hashtbl.add table "ex_adding1.v"
-    (create_fixed_test "test searching node" test_searching_node doc);
-  Hashtbl.add table "ex_adding1.v"
-    (create_fixed_test "test adding new nodes on an empty line"
-       test_adding_node_on_empty_line doc);
-  Hashtbl.add table "ex_adding2.v"
-    (create_fixed_test "test adding new node on a filled line"
-       test_adding_node_before_busy_line doc);
-  Hashtbl.add table "ex_adding3.v"
-    (create_fixed_test "test adding a new node spanning multiple lines"
-       test_adding_multiple_line_node doc);
-  Hashtbl.add table "ex_adding4.v"
-    (create_fixed_test "test adding a node between two nodes on the same line"
-       test_adding_node_between doc);
-  Hashtbl.add table "ex_adding5.v"
-    (create_fixed_test "test adding a node that will collide on another line"
-       test_adding_collision_next_line doc);
-  Hashtbl.add table "ex_adding6.v"
-    (create_fixed_test "test adding a node that will collide with many nodes"
-       test_adding_node_colliding_many doc);
-
-  Hashtbl.add table "ex_replacing1.v"
-    (create_fixed_test "test replacing the single node on one line"
-       test_replacing_single_node_on_line doc);
-  Hashtbl.add table "ex_replacing2.v"
-    (create_fixed_test "test replacing the first node on one line"
-       test_replacing_first_node_on_line doc);
-  Hashtbl.add table "ex_replacing3.v"
-    (create_fixed_test "test replacing a node in the middle of a line"
-       test_replacing_node_in_middle_of_line doc);
-  Hashtbl.add table "ex_replacing4.v"
-    (create_fixed_test "test replacing a node with some spaces after"
-       test_replacing_node_end_of_line doc);
-  Hashtbl.add table "ex_replacing5.v"
-    (create_fixed_test "test replacing a node with a bigger node"
-       test_replacing_smaller_node_with_bigger_node doc);
-  Hashtbl.add table "ex_replacing6.v"
-    (create_fixed_test "test replacing a node with a smaller node"
-       test_replacing_bigger_node_with_smaller_node doc);
-
-  Hashtbl.add table "ex_replacing7.v"
-    (create_fixed_test
-       "test replacing a theorem block with another theorem block"
-       test_replacing_block_by_other_block doc);
-
-  Hashtbl.add table "ex_attach_line_after_end.v"
-    (create_fixed_test "test attaching a node after the last node"
-       test_attach_node_after_end_doc doc);
-  Hashtbl.add table "ex_attach_line_before_end.v"
-    (create_fixed_test "test attaching a node before the last node"
-       test_attach_node_before_node_end doc);
-  Hashtbl.add table "ex_attach_same_line_end.v"
-    (create_fixed_test "test attaching a node on the last node's line"
-       test_attach_node_same_line_node_end doc);
-
-  (* Hashtbl.add table "ex_attach_line_after_multiline_anchor.v" *)
-  (*   (create_fixed_test *)
-  (*      "test attaching a node on the line after a multiline anchor" *)
-  (*      test_attach_node_line_after_multiline_anchor doc); *)
-  Hashtbl.add table "ex_add_proof_node_simple.v"
-    (create_fixed_test "test adding a Proof node to a simple proof"
-       test_add_proof_node_simple_proof doc);
-  Hashtbl.add table "ex_add_proof_node_comment_before_existing.v"
-    (create_fixed_test "test preserving a Proof node after a comment"
-       test_add_proof_node_simple_proof doc);
-  Hashtbl.add table "ex_add_proof_node_comment_before_tac.v"
-    (create_fixed_test "test adding a Proof node before a comment and tactic"
-       test_add_proof_node_simple_proof doc);
-  Hashtbl.add table "ex_add_proof_node_empty.v"
-    (create_fixed_test "test preserving an empty proof body"
-       test_add_proof_node_empty_proof doc);
-  Hashtbl.add table "ex_add_proof_node_comment_empty.v"
-    (create_fixed_test "test preserving a comment-only proof body"
-       test_add_proof_node_empty_proof doc);
-
-  Hashtbl.add table "ex_admit_transform_simple.v"
-    (create_fixed_test "test admitting a simple proof" test_admit_simple_proof
-       doc);
-  Hashtbl.add table "ex_admit_transform_no_op.v"
-    (create_fixed_test "test admitting an already admitted proof"
-       test_admit_admitted_proof doc);
-  Hashtbl.add table "ex_admit_transform_aborted_proof.v"
-    (create_fixed_test "test admitting an aborted proof"
-       test_admit_aborted_proof doc);
-
-  Hashtbl.add table "ex_admit_and_comment_simple.v"
-    (create_fixed_test "test admitting and commenting a simple proof"
-       test_admit_and_comment_simple doc);
-
-  Hashtbl.add table "ex_auto1.v"
-    (create_fixed_test "test replacing simple auto with all the taken steps"
-       test_replacing_simple_auto_by_steps doc);
-  Hashtbl.add table "ex_auto2.v"
-    (create_fixed_test "test replacing branching auto with all the taken steps"
-       test_replace_multiple_branch_auto_by_steps doc);
-
-  Hashtbl.add table "ex_command_oneliner.v"
-    (create_fixed_test "test turning into a oneliner a proof with commands "
-       test_turn_into_oneliner_with_commands doc);
-  Hashtbl.add table "ex_curly_braces_oneliner.v"
-    (create_fixed_test "test turning into a oneliner a proof with curly braces"
-       test_turn_into_onliner_with_curly_braces doc);
-  Hashtbl.add table "ex_admit_oneliner.v"
-    (create_fixed_test
-       "test turning into a oneliner an admitted proof (should do nothing)"
-       test_turn_into_oneliner_admitted doc);
-  (* TODO: Fix *)
-  (* Hashtbl.add table "ex_proof_with.v"
-     (create_fixed_test "test turning into a oneliner a proof using Proof with"
-        test_turn_into_oneliner_proof_with doc); *)
-  (* TODO: Fix *)
-  (* Hashtbl.add table "ex_goal_select_oneliner.v"
-     (create_fixed_test
-        "test turning into a oneliner a proof with a goal selector"
-        test_turn_into_onliner_goal_select doc); *)
-  (* Hashtbl.add table "ex_match_oneliner.v" *)
-  (*   (create_fixed_test "test turning into a oneliner a proof with a match ltac" *)
-  (*      test_turn_into_onliner_match doc); *)
-  Hashtbl.add table "ex_explicit_intros.v"
-    (create_fixed_test
-       "test making explicit the fresh variables of a simple intros"
-       explicit_fresh_variables_simple_intros doc);
-  Hashtbl.add table "ex_explicit_assert.v"
-    (create_fixed_test
-       "test making explicit the fresh variables of a simple assert"
-       explicit_fresh_variables_simple_assert doc);
-  Hashtbl.add table "ex_explicit_induction.v"
-    (create_fixed_test
-       "test making explicit the fresh variables of a simple induction"
-       explicit_fresh_variables_simple_induction doc);
-  Hashtbl.add table "ex_explicit_induction_list.v"
-    (create_fixed_test
-       "test making explicit the fresh variables of a list induction"
-       explicit_fresh_variables_list_induction doc);
-  Hashtbl.add table "ex_explicit_induction_long_inductive.v"
-    (create_fixed_test
-       "test making explicit the fresh variables of an induction with two \
-        induction hypotheses"
-       explicit_fresh_variables_two_induction_hypotheses doc);
-  Hashtbl.add table "ex_explicit_apply.v"
-    (create_fixed_test "test making apply arguments explicit"
-       explicit_apply_simple doc);
-  Hashtbl.add table "ex_explicit_apply_already_explicit.v"
-    (create_fixed_test "test explicit apply leaves explicit args unchanged"
-       explicit_apply_already_explicit doc);
-  Hashtbl.add table "ex_explicit_apply_in_then.v"
-    (create_fixed_test "test explicit apply inside a TacThen"
-       explicit_apply_in_tac_then doc);
-  Hashtbl.add table "ex_explicit_apply_nothing_deducible.v"
-    (create_fixed_test "text explicit apply nothing deducible"
-       explicit_apply_nothing_deducible doc);
-  Hashtbl.add table "ex_explicit_apply_in_assert.v"
-    (create_fixed_test "test explicit apply inside an assert by"
-       explicit_apply_in_assert doc);
-  Hashtbl.add table "ex_explicit_apply_with_simple.v"
-    (create_fixed_test "test explicit simple apply with "
-       explicit_apply_with_simple doc);
-  Hashtbl.add table "ex_explicit_apply_partial.v"
-    (create_fixed_test "test explicit apply with partial args"
-       explicit_apply_partial_args doc);
-  Hashtbl.add table "ex_explicit_apply_comma1.v"
-    (create_fixed_test "test explicit apply with multiple lemmas supplied"
-       explicit_apply_with_comma_simple doc);
-
-  Hashtbl.add table "ex_induction_to_destruct_simple.v"
-    (create_fixed_test "test a simple replacement of induction by destruct"
-       test_replacing_induction_by_destruct_simple doc);
-  Hashtbl.add table "ex_induction_to_destruct_tacthen.v"
-    (create_fixed_test "test replacing induction by destruct under TacThen"
-       test_replacing_induction_by_destruct_simple doc);
-  Hashtbl.add table "ex_induction_to_destruct_tacthens.v"
-    (create_fixed_test "test replacing induction by destruct under TacThens"
-       test_replacing_induction_by_destruct_simple doc);
-  Hashtbl.add table "ex_induction_to_destruct_prev_ih.v"
-    (create_fixed_test
-       "test replacing induction by destruct with previous IH present"
-       test_replacing_induction_by_destruct_simple doc);
-  Hashtbl.add table "ex_induction_to_destruct_no_op.v"
-    (create_fixed_test "test replacing induction by destruct keeping induction"
-       test_replacing_induction_by_destruct_no_op doc);
-
-  (* Hashtbl.add table "ex_induction_to_destruct_subject_named_ih.v" *)
-  (*   (create_fixed_test "test replacing induction by destruct with IHx present" *)
-  (*      test_replacing_induction_by_destruct_existing_ih doc); *)
-
-  (* Hashtbl.add table "ex_induction_to_destruct_induction_principle_provided.v" *)
-  (*   (create_fixed_test *)
-  (*      "test replacing induction by destruct when an explicit induction \ *)
-  (*       principe is provided" *)
-  (*      test_replacing_induction_by_destruct_provided_induction_principle doc); *)
-  Hashtbl.add table "ex_proof_with_remove.v"
-    (create_fixed_test "test removing \"Proof with\" from a simple proof"
-       test_remove_proof_with_simple doc);
-  Hashtbl.add table "ex_proof_with_remove_multiple.v"
-    (create_fixed_test "test removing \"Proof with\" with multiple elipsises"
-       test_remove_proof_with_multiple doc);
-
-  Hashtbl.add table "ex_add_time_taken_simple.v"
-    (create_fixed_test "test adding time taken on a simple proof"
-       test_add_time_taken_simple doc);
-  Hashtbl.add table "ex_add_time_taken_multi_nodes_line.v"
-    (create_fixed_test "test adding time taken with multiple node in a line"
-       test_add_time_taken_multi_nodes_line doc);
-
-  Hashtbl.add table "ex_remove_lemma_simple.v"
-    (create_fixed_test "test removing a single named lemma in a simple context"
-       test_remove_named_proofs_simple doc);
-  Hashtbl.add table "ex_remove_lemma_hint_db.v"
-    (create_fixed_test
-       "test removing a single named lemma and hints mentionning it"
-       test_remove_named_and_mentioning_hints doc);
-
-  Hashtbl.add table "ex_rename_definition_in_proof_steps.v"
-    (create_fixed_test "test renaming definition Foo to Bar in proof steps"
-       test_renaming_def_in_proof_steps doc);
-  Hashtbl.add table "ex_rename_definition_fold_unfold.v"
-    (create_fixed_test "test renaming Foo to Bar in fold and unfold"
-       test_renaming_def_fold_unfold_in_proof_steps doc);
-  Hashtbl.add table "ex_rename_definition_variable.v"
-    (create_fixed_test "test renaming a Variable from Foo to Bar"
-       test_renaming_def_in_variable doc);
-  Hashtbl.add table "ex_rename_definition_cbv.v"
-    (create_fixed_test "test renaming in cbv delta from Foo to Bar"
-       test_renaming_def_in_cbv doc);
-  Hashtbl.add table "ex_rename_definition_cbn.v"
-    (create_fixed_test "test renaming in cbn delta from Foo to Bar"
-       test_renaming_def_in_cbn doc);
-  Hashtbl.add table "ex_rename_definition_lazy.v"
-    (create_fixed_test "test renaming in lazy delta from Foo to Bar"
-       test_renaming_def_in_lazy doc);
-  Hashtbl.add table "ex_rename_definition_exists_tac.v"
-    (create_fixed_test "test renaming in exists tactic from Foo to Bar"
-       test_rename_in_exists_tac doc);
-  Hashtbl.add table "ex_rename_definition_pattern_match_ltac.v"
-    (create_fixed_test "test renaming in pattern match from Foo to Bar"
-       test_rename_in_pattern_match_ltac doc);
-  Hashtbl.add table "ex_rename_definition_class.v"
-    (create_fixed_test "test renaming in class from Foo to Bar"
-       test_rename_in_class doc);
-  Hashtbl.add table "ex_rename_definition_field_class.v"
-    (create_fixed_test "test renaming in class field from Foo to Bar"
-       test_rename_in_class_field doc);
-  Hashtbl.add table "ex_rename_definition_class_field_noop.v"
-    (create_fixed_test "test no-op rename in class field definitions"
-       test_rename_in_class_field_noop doc);
-  Hashtbl.add table "ex_rename_definition_patch_pp_class_bug.v"
-    (create_fixed_test
-       "test renaming in class field from Foo to Bar patch pp class bug"
-       test_rename_patch_pp_class_bug doc);
-  Hashtbl.add table "ex_rename_definition_assert_by.v"
-    (create_fixed_test "test renaming in assert by X from Foo to Bar"
-       test_rename_in_assert_by_tac doc);
-  Hashtbl.add table "ex_rename_definition_notation_state.v"
-    (create_fixed_test
-       "test renaming a definition inside a local definition state from Foo to \
-        Bar"
-       test_rename_in_notation_state doc);
-  Hashtbl.add table "ex_rename_definition_notation_state_assert.v"
-    (create_fixed_test "test renaming an assert inside a local notation state"
-       test_rename_in_notation_state doc);
-  Hashtbl.add table "ex_rename_definition_notation_state_definition_body.v"
-    (create_fixed_test
-       "test renaming a definition body inside a local notation state"
-       test_rename_in_notation_state doc);
-  Hashtbl.add table "ex_rename_definition_notation_state_definition_name.v"
-    (create_fixed_test
-       "test renaming a definition name inside a local notation state"
-       test_rename_in_notation_state doc);
-  Hashtbl.add table "ex_rename_definition_notation_state_definition_type.v"
-    (create_fixed_test
-       "test renaming a definition type inside a local notation state"
-       test_rename_in_notation_state doc);
-  Hashtbl.add table "ex_rename_definition_user_ltac.v"
-    (create_fixed_test
-       "test renaming in user ltac call parameters from Foo to Bar"
-       test_rename_in_user_ltac doc);
-
-  (* Hashtbl.add table "ex_rename_definition_ltac_notation.v" *)
-  (*   (create_fixed_test *)
-  (*      "test renaming in Ltac notation parameters from Foo to Bar" *)
-  (*      test_rename_in_user_ltac doc); *)
-  Hashtbl.add table "ex_goal_select_flattening_single.v"
-    (create_fixed_test "test flattening a single goal selector"
-       test_flattening_goal_select_simple doc);
-
-  (* Hashtbl.add table "ex_goal_select_flattening_all.v" *)
-  (*   (create_fixed_test "test flattening an 'all' goal selector by duplication" *)
-  (*      test_flattening_goal_select_all doc); *)
-  Hashtbl.add table "ex_auto3.v"
-    (create_fixed_test "test replacing auto with zarith"
-       test_replace_auto_using_zarith_by_steps doc);
-  (* Hashtbl.add table "ex_auto4.v" *)
-  (*   (create_fixed_test "test replacing auto with backtracking by steps" *)
-  (*      test_replace_auto_with_backtracking doc); *)
-  (* TODO commit files *)
-  ()
-
-let check_test_files_exist
-    (test_table : (string, unit Alcotest.test_case) Hashtbl.t) :
-    (unit, Error.t) result =
-  let file_keys = Hashtbl.to_seq_keys test_table in
-  let rec aux = function
-    | [] -> Ok ()
-    | x :: rest ->
-        if
-          not
-            (Sys.file_exists
-               (Filename.concat "test/fixtures/unit_test_fixtures" x))
-        then
-          Error.format_to_or_error
-            "File %s is associate with a test but doesn't exists" x
-        else aux rest
-  in
-  List.of_seq file_keys |> aux
+    (* test "ex_induction_to_destruct_induction_principle_provided.v" "test replacing induction by destruct when an explicit induction \
+         principe is provided" test_replacing_induction_by_destruct_provided_induction_principle; *)
+    test "ex_proof_with_remove.v"
+      "test removing \"Proof with\" from a simple proof"
+      test_remove_proof_with_simple;
+    test "ex_proof_with_remove_multiple.v"
+      "test removing \"Proof with\" with multiple elipsises"
+      test_remove_proof_with_multiple;
+    test "ex_add_time_taken_simple.v" "test adding time taken on a simple proof"
+      test_add_time_taken_simple;
+    test "ex_add_time_taken_multi_nodes_line.v"
+      "test adding time taken with multiple node in a line"
+      test_add_time_taken_multi_nodes_line;
+    test "ex_remove_lemma_simple.v"
+      "test removing a single named lemma in a simple context"
+      test_remove_named_proofs_simple;
+    test "ex_remove_lemma_hint_db.v"
+      "test removing a single named lemma and hints mentionning it"
+      test_remove_named_and_mentioning_hints;
+    test "ex_rename_definition_in_proof_steps.v"
+      "test renaming definition Foo to Bar in proof steps"
+      test_renaming_def_in_proof_steps;
+    test "ex_rename_definition_fold_unfold.v"
+      "test renaming Foo to Bar in fold and unfold"
+      test_renaming_def_fold_unfold_in_proof_steps;
+    test "ex_rename_definition_variable.v"
+      "test renaming a Variable from Foo to Bar" test_renaming_def_in_variable;
+    test "ex_rename_definition_cbv.v"
+      "test renaming in cbv delta from Foo to Bar" test_renaming_def_in_cbv;
+    test "ex_rename_definition_cbn.v"
+      "test renaming in cbn delta from Foo to Bar" test_renaming_def_in_cbn;
+    test "ex_rename_definition_lazy.v"
+      "test renaming in lazy delta from Foo to Bar" test_renaming_def_in_lazy;
+    test "ex_rename_definition_exists_tac.v"
+      "test renaming in exists tactic from Foo to Bar" test_rename_in_exists_tac;
+    test "ex_rename_definition_pattern_match_ltac.v"
+      "test renaming in pattern match from Foo to Bar"
+      test_rename_in_pattern_match_ltac;
+    test "ex_rename_definition_class.v" "test renaming in class from Foo to Bar"
+      test_rename_in_class;
+    test "ex_rename_definition_field_class.v"
+      "test renaming in class field from Foo to Bar" test_rename_in_class_field;
+    test "ex_rename_definition_class_field_noop.v"
+      "test no-op rename in class field definitions"
+      test_rename_in_class_field_noop;
+    test "ex_rename_definition_patch_pp_class_bug.v"
+      "test renaming in class field from Foo to Bar patch pp class bug"
+      test_rename_patch_pp_class_bug;
+    test "ex_rename_definition_assert_by.v"
+      "test renaming in assert by X from Foo to Bar"
+      test_rename_in_assert_by_tac;
+    test "ex_rename_definition_notation_state.v"
+      "test renaming a definition inside a local definition state from Foo to \
+       Bar"
+      test_rename_in_notation_state;
+    test "ex_rename_definition_notation_state_assert.v"
+      "test renaming an assert inside a local notation state"
+      test_rename_in_notation_state;
+    test "ex_rename_definition_notation_state_definition_body.v"
+      "test renaming a definition body inside a local notation state"
+      test_rename_in_notation_state;
+    test "ex_rename_definition_notation_state_definition_name.v"
+      "test renaming a definition name inside a local notation state"
+      test_rename_in_notation_state;
+    test "ex_rename_definition_notation_state_definition_type.v"
+      "test renaming a definition type inside a local notation state"
+      test_rename_in_notation_state;
+    test "ex_rename_definition_user_ltac.v"
+      "test renaming in user ltac call parameters from Foo to Bar"
+      test_rename_in_user_ltac;
+    (* test "ex_rename_definition_ltac_notation.v" "test renaming in Ltac notation parameters from Foo to Bar" test_rename_in_user_ltac; *)
+    test "ex_goal_select_flattening_single.v"
+      "test flattening a single goal selector"
+      test_flattening_goal_select_simple;
+    (* test "ex_goal_select_flattening_all.v" "test flattening an 'all' goal selector by duplication" test_flattening_goal_select_all; *)
+    test "ex_auto3.v" "test replacing auto with zarith"
+      test_replace_auto_using_zarith_by_steps;
+    (* test "ex_auto4.v" "test replacing auto with backtracking by steps" test_replace_auto_with_backtracking; *)
+    (* TODO commit files *)
+  ]
 
 type progress = { completed : int; failures : int }
 type test_outcome = Passed | Failed
@@ -2147,6 +1737,13 @@ let finish_alcotest_output () =
   Format.fprintf Format.std_formatter "\n%!";
   Format.pp_print_flush Format.err_formatter ();
   flush_all ()
+
+let tests_for_document filename doc =
+  tests
+  |> List.filter_map (fun t ->
+      if String.equal t.filename filename then
+        Some (Alcotest.test_case t.description `Quick (t.run doc))
+      else None)
 
 let run_file_tests (filename : string) file_tests =
   match file_tests with
@@ -2179,14 +1776,8 @@ let record_outcome outcome =
     failwith "Received more documents than DITTO_TEST_COUNT"
 
 let test_runner ~io:_ ~token:_ ~(doc : Doc.t) =
-  let test_table = Hashtbl.create 100 in
-  setup_test_table test_table doc;
-
-  let uri = Lang.LUri.File.to_string_uri doc.uri in
-  let filename = Filename.basename uri in
-  let file_tests = Hashtbl.find_all test_table filename in
-
-  run_file_tests filename file_tests |> record_outcome
+  let filename = Lang.LUri.File.to_string_uri doc.uri |> Filename.basename in
+  tests_for_document filename doc |> run_file_tests filename |> record_outcome
 
 let main () = Theory.Register.Completed.add test_runner
 let () = main ()

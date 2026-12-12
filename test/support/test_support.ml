@@ -142,6 +142,27 @@ let check_list_sorted ~(cmp : 'a -> 'a -> int) ~(pp : 'a Fmt.t) (lst : 'a list)
       Alcotest.failf "List is not sorted at index %d: %a > %a\n%s" idx pp x pp y
         list_str
 
+let document_to_range_representation_pairs (doc : Rocq_document.t) :
+    (string * Code_range.t) list =
+  List.map (fun node -> (Syntax_node.repr node, node.range)) doc.elements
+
+let parse_json_target (json : Yojson.Safe.t) : (string * Code_range.t) list =
+  let open Yojson.Safe.Util in
+  json |> to_list
+  |> List.map (fun elem ->
+      let range =
+        Code_range.of_yojson (member "range" elem)
+        |> expect_ok ~context:"Parsing target range" ~pp_error:Fmt.string
+      in
+      let repr = to_string (member "repr" elem) in
+      (repr, range))
+
+let get_target (uri_str : string) : (string * Code_range.t) list =
+  let uri_str_without_ext = Filename.remove_extension uri_str in
+  let target = uri_str_without_ext ^ "_target.v.target.json" in
+  let target_doc = Yojson.Safe.from_file target in
+  parse_json_target target_doc
+
 let point ~(line : int) ~(char : int) : Code_point.t =
   Code_point.make ~line ~character:char
   |> expect_result_ok ~context:"creating a point for testing"
@@ -182,6 +203,35 @@ let check_parsing (expected : string list) (doc : Doc.t) () =
   let doc = parse_document doc in
   let actual = List.map Syntax_node.repr doc.elements in
   Alcotest.(check (list string)) "Parsed nodes" expected actual
+
+let check_transformation
+    (transform : Rocq_document.t -> (Rocq_document.t, Error.t) result)
+    (doc : Doc.t) () =
+  let uri = Lang.LUri.File.to_string_uri doc.uri in
+  let parsed = parse_document doc in
+  let expected = get_target uri in
+  let actual =
+    transform parsed |> expect_result_ok
+    |> document_to_range_representation_pairs
+  in
+  Alcotest.(check (list (pair string range_testable)))
+    "Transformed document" expected actual
+
+let remove_node_test ~(remove_method : Rocq_document.remove_method)
+    (index : int) =
+  check_transformation (fun doc ->
+      let node = expect_nth_default index doc.elements in
+      Rocq_document.remove_node_with_id ~remove_method node.id doc)
+
+let add_node_test ~(shift_method : Rocq_document.shift_method)
+    (node : Syntax_node.t) =
+  check_transformation (fun doc ->
+      Rocq_document.insert_node node ~shift_method doc)
+
+let replace_node_test (index_replaced : int) (new_node : Syntax_node.t) =
+  check_transformation (fun doc ->
+      let node = expect_nth_default index_replaced doc.elements in
+      Rocq_document.replace_node node.id new_node doc)
 
 let sexp_of_syntax_node (x : Syntax_node.t) : Sexplib.Sexp.t =
   let open Sexplib in
