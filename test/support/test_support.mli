@@ -1,4 +1,5 @@
 open Ditto
+open Fleche
 
 val sorted_string_testable : string list Alcotest.testable
 val proof_status_testable : Proof.proof_status Alcotest.testable
@@ -42,6 +43,11 @@ val range : start:Code_point.t -> end_:Code_point.t -> Code_range.t
 val node : ?start:Code_point.t -> string -> Syntax_node.t
 val comment_node_at : int -> int -> string -> Syntax_node.t
 val comment_node : ?start:Code_point.t -> string -> Syntax_node.t
+val parse_document : Doc.t -> Rocq_document.t
+val get_proofs : Doc.t -> Proof.t list
+val get_first_proof : Doc.t -> Proof.t
+val check_proof_statuses : Proof.proof_status list -> Doc.t -> unit -> unit
+val check_parsing : string list -> Doc.t -> unit -> unit
 val sexp_of_syntax_node : Syntax_node.t -> Sexplib.Sexp.t
 val sexp_of_proof_tree : Syntax_node.t Nary_tree.t -> Sexplib.Sexp.t
 val simplify : Sexplib.Sexp.t -> Sexplib.Sexp.t

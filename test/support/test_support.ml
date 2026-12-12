@@ -1,4 +1,5 @@
 open Ditto
+open Fleche
 
 let sorted_string_testable =
   Alcotest.testable
@@ -163,6 +164,24 @@ let comment_node_at (start_line : int) (start_char : int) (repr : string) :
 let comment_node ?(start = Code_point.dummy) (repr : string) : Syntax_node.t =
   Syntax_node.comment_of_string repr start
   |> expect_result_ok ~context:(Printf.sprintf "Creating a node from %s" repr)
+
+let parse_document (doc : Doc.t) : Rocq_document.t =
+  Rocq_document.parse_document doc |> expect_result_ok
+
+let get_proofs (doc : Doc.t) : Proof.t list =
+  parse_document doc |> Rocq_document.get_proofs |> expect_result_ok
+
+let get_first_proof (doc : Doc.t) : Proof.t =
+  get_proofs doc |> expect_head ~context:"Expected a proof"
+
+let check_proof_statuses (expected : Proof.proof_status list) (doc : Doc.t) () =
+  let actual = get_proofs doc |> List.map Proof.status in
+  Alcotest.(check (list proof_status_testable)) "Proof statuses" expected actual
+
+let check_parsing (expected : string list) (doc : Doc.t) () =
+  let doc = parse_document doc in
+  let actual = List.map Syntax_node.repr doc.elements in
+  Alcotest.(check (list string)) "Parsed nodes" expected actual
 
 let sexp_of_syntax_node (x : Syntax_node.t) : Sexplib.Sexp.t =
   let open Sexplib in

@@ -30,27 +30,10 @@ let create_fixed_test (test_text : string) (f : Doc.t -> unit -> unit)
   Alcotest.test_case test_text `Quick (f doc)
 
 let test_parsing_ex1 (doc : Doc.t) () : unit =
-  let doc =
-    Rocq_document.parse_document doc
-    |> expect_result_ok ~context:"Error while parsing ex_parsing1.v"
-  in
-  let nodes_repr = List.map (fun elem -> Syntax_node.repr elem) doc.elements in
-
-  Alcotest.(check int)
-    "More than one element was parsed." 1 (List.length nodes_repr);
-  Alcotest.(check (list string))
-    "parsed element don't match" [ "Compute 1 + 1." ] nodes_repr
+  check_parsing [ "Compute 1 + 1." ] doc ()
 
 let test_parsing_ex2 (doc : Doc.t) () : unit =
-  let doc =
-    Rocq_document.parse_document doc
-    |> expect_result_ok ~context:"Error while parsing ex_parsing2.v"
-  in
-  let nodes_repr = List.map (fun elem -> Syntax_node.repr elem) doc.elements in
-  Alcotest.(check int)
-    "The wrong number of elements was parsed" 7 (List.length nodes_repr);
-  Alcotest.(check (list string))
-    "parsed element don't match"
+  check_parsing
     [
       "Theorem modus_ponens:\n  forall A B: Prop, A /\\ (A -> B) -> B.";
       "Proof.";
@@ -60,78 +43,43 @@ let test_parsing_ex2 (doc : Doc.t) () : unit =
       "assumption.";
       "Qed.";
     ]
-    nodes_repr
+    doc ()
 
 let test_proof_parsing_ex2 (doc : Doc.t) () : unit =
-  let doc =
-    Rocq_document.parse_document doc
-    |> expect_result_ok ~context:"Error while parsing ex_parsing2.v"
-  in
-  let proofs =
-    Rocq_document.get_proofs doc
-    |> expect_result_ok ~context:"Error parsing proofs from ex_parsing2.v"
-  in
-  Alcotest.(check int)
-    "The wrong number of proofs was parsed." 1 (List.length proofs);
-  let proof = expect_head ~context:"Expected non-empty list" proofs in
-  let status = Proof.status proof in
-  Alcotest.(check proof_status_testable)
-    "The proof should be proved." Proof.Proved status
+  check_proof_statuses [ Proof.Proved ] doc ()
 
 let test_parsing_admit (doc : Doc.t) () : unit =
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-  let proofs = expect_result_ok (Rocq_document.get_proofs doc) in
-  Alcotest.(check int)
-    "The wrong number of proofs was parsed." 1 (List.length proofs);
-  let proof = expect_head ~context:"Expected non-empty list" proofs in
-  let status = Proof.status proof in
-  Alcotest.(check proof_status_testable)
-    "The proof should be admitted." Proof.Admitted status
+  check_proof_statuses [ Proof.Admitted ] doc ()
 
 let test_parsing_defined (doc : Doc.t) () : unit =
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-  let proofs = expect_result_ok (Rocq_document.get_proofs doc) in
-  Alcotest.(check int)
-    "The wrong number of proofs was parsed." 1 (List.length proofs);
-  let proof = expect_head ~context:"Expected non-empty list" proofs in
-  let status = Proof.status proof in
-  Alcotest.(check proof_status_testable)
-    "The proof should be proved." Proof.Proved status
+  check_proof_statuses [ Proof.Proved ] doc ()
 
 let test_parsing_function (doc : Doc.t) () : unit =
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-
-  let proofs = expect_result_ok (Rocq_document.get_proofs doc) in
-  Alcotest.(check int)
-    "The wrong number of proofs was parsed." 1 (List.length proofs);
-  let proof = expect_head ~context:"Expected non-empty list" proofs in
-  let status = Proof.status proof in
-  Alcotest.(check proof_status_testable)
-    "The proof should be proved." Proof.Proved status
+  check_proof_statuses [ Proof.Proved ] doc ()
 
 let test_parsing_abort1 (doc : Doc.t) () : unit =
+  check_proof_statuses [ Proof.Aborted ] doc ()
+
+let test_parsing_abort2 (doc : Doc.t) () : unit =
+  check_proof_statuses [ Proof.Aborted; Proof.Proved ] doc ()
+
+let test_parsing_instance (doc : Doc.t) () : unit =
+  check_proof_statuses [ Proof.Proved ] doc ()
+
+let test_parsing_unicode (doc : Doc.t) () : unit =
   let doc = Rocq_document.parse_document doc |> expect_result_ok in
   let proofs = expect_result_ok (Rocq_document.get_proofs doc) in
   Alcotest.(check int)
     "The wrong number of proofs was parsed." 1 (List.length proofs);
-  let proof = expect_head ~context:"Expected non-empty list" proofs in
-  let status = Proof.status proof in
-  Alcotest.(check proof_status_testable)
-    "The proof should be aborted." Proof.Aborted status
-
-let test_parsing_abort2 (doc : Doc.t) () : unit =
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-  let proofs = expect_result_ok (Rocq_document.get_proofs doc) in
-  Alcotest.(check int)
-    "The wrong number of proofs was parsed." 2 (List.length proofs);
   let first_proof = expect_head ~context:"Expected non-empty list" proofs in
-  let status_first_proof = Proof.status first_proof in
-  let second_proof = expect_nth_default 1 proofs in
-  let status_second_proof = Proof.status second_proof in
+  let first_proof_status = Proof.status first_proof in
+  let proof_prop = first_proof.opening in
   Alcotest.(check proof_status_testable)
-    "The first proof should be aborted" Proof.Aborted status_first_proof;
-  Alcotest.(check proof_status_testable)
-    "The second proof is proved" Proof.Proved status_second_proof
+    "The proof should be proved" Proof.Proved first_proof_status;
+
+  Alcotest.(check string)
+    "The proof prop should be the following: "
+    "Lemma demo : forall P Q: Prop, P ∧ Q → Q ∧ P." (repr proof_prop)
 
 let test_proof_parsing_name_and_steps_ex2 (doc : Doc.t) () : unit =
   let doc = Rocq_document.parse_document doc |> expect_result_ok in
@@ -243,32 +191,6 @@ let test_parsing_in_then_star_then_parenthesis (doc : Doc.t) () : unit =
     (List.length comment_nodes);
   Alcotest.(check int)
     "The wrong number of other nodes was parsed" 8 (List.length other_nodes)
-
-let test_parsing_instance (doc : Doc.t) () : unit =
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-
-  let proofs = expect_result_ok (Rocq_document.get_proofs doc) in
-  Alcotest.(check int)
-    "The wrong number of proofs was parsed." 1 (List.length proofs);
-  let first_proof = expect_head ~context:"Expected non-empty list" proofs in
-  let first_proof_status = Proof.status first_proof in
-  Alcotest.(check proof_status_testable)
-    "The proof should be proved" Proof.Proved first_proof_status
-
-let test_parsing_unicode (doc : Doc.t) () : unit =
-  let doc = Rocq_document.parse_document doc |> expect_result_ok in
-  let proofs = expect_result_ok (Rocq_document.get_proofs doc) in
-  Alcotest.(check int)
-    "The wrong number of proofs was parsed." 1 (List.length proofs);
-  let first_proof = expect_head ~context:"Expected non-empty list" proofs in
-  let first_proof_status = Proof.status first_proof in
-  let proof_prop = first_proof.opening in
-  Alcotest.(check proof_status_testable)
-    "The proof should be proved" Proof.Proved first_proof_status;
-
-  Alcotest.(check string)
-    "The proof prop should be the following: "
-    "Lemma demo : forall P Q: Prop, P ∧ Q → Q ∧ P." (repr proof_prop)
 
 let test_creating_valid_syntax_node_from_string (_ : Doc.t) () : unit =
   let node =
@@ -2265,44 +2187,6 @@ let test_runner ~io:_ ~token:_ ~(doc : Doc.t) =
   let file_tests = Hashtbl.find_all test_table filename in
 
   run_file_tests filename file_tests |> record_outcome
-
-(* let test_runner ~io:_ ~token:_ ~(doc : Doc.t) = *)
-(*   let test_hash_table = Hashtbl.create 100 in *)
-
-(*   Logs.set_reporter (Logs_fmt.reporter ()); *)
-
-(*   Logs.set_level (Some Logs.Debug); *)
-
-(*   let uri_str = Lang.LUri.File.to_string_uri doc.uri in *)
-(*   let uri_name_str = Filename.basename uri_str in *)
-
-(*   setup_test_table test_hash_table doc; *)
-(*   let file_tests = Hashtbl.find_all test_hash_table uri_name_str in *)
-(*   let _ = *)
-(*     match check_test_files_exist test_hash_table with *)
-(*     | Ok _ -> () *)
-(*     | Error err -> *)
-(*         Printf.eprintf "%s" (Error.to_string_hum err); *)
-(*         exit 1 *)
-(*   in *)
-
-(*   let tests = [ ("parsing tests", file_tests) ] in *)
-(*   if List.length file_tests > 0 then ( *)
-(*     print_endline *)
-(*       ("Running " *)
-(*       ^ string_of_int (List.length file_tests) *)
-(*       ^ " file test for: " ^ uri_name_str); *)
-(*     flush_all (); *)
-
-(*     Alcotest.run ~and_exit:true ~bail:false *)
-(*       ~argv:[| "ignored"; "--color=auto" |] *)
-(*       "document parsing and modification tests" tests) *)
-(*   else *)
-(*     Printf.eprintf *)
-(*       "File %s doesn't have any associated tests, associate at least a test \ *)
-(*        with it or remove it from test/fixtures/unit_test_fixtures." *)
-(*       uri_name_str; *)
-(*   exit 1 *)
 
 let main () = Theory.Register.Completed.add test_runner
 let () = main ()
