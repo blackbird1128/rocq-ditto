@@ -39,6 +39,14 @@ val make_destructC :
   Genarg.raw_generic_argument ->
   Ltac_plugin.Tacexpr.raw_tactic_expr
 
+val make_applyC_specialized :
+  bool -> Constrexpr.constr_expr -> Ltac_plugin.Tacexpr.raw_tactic_expr option
+
+val make_applyC :
+  bool ->
+  Constrexpr.constr_expr list ->
+  Ltac_plugin.Tacexpr.raw_tactic_expr option
+
 val is_introsC :
   Names.KerName.t ->
   Ltac_plugin.Tacexpr.r_dispatch Ltac_plugin.Tacexpr.gen_tactic_arg list ->
