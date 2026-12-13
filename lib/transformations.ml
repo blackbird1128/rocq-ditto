@@ -1096,19 +1096,8 @@ let is_syntax_node_induction_without_set_var (x : Syntax_node.t) : bool =
         induction_clause_l
   | _ -> false
 
-let string_to_intro_pattern_naming_expr (x : string) :
-    Namegen.intro_pattern_naming_expr option =
-  let ( let* ) = Option.bind in
-  let* name =
-    try Some (Names.Id.of_string x) with CErrors.UserError _ -> None
-  in
-  Some (Namegen.IntroIdentifier name)
-
-let string_to_intro_pattern_expr (x : string) :
-    'constr Tactypes.intro_pattern_expr option =
-  Option.map
-    (fun a -> Tactypes.IntroNaming a)
-    (string_to_intro_pattern_naming_expr x)
+let attempt_rewrite (f : 'a -> ('a, Error.t) result) (x : 'a) : 'a =
+  Result.value ~default:x (f x)
 
 let explicit_fresh_variables (doc : Rocq_document.t) (proof : Proof.t) :
     (Transforming_step.t list, Error.t) result =
@@ -1188,7 +1177,7 @@ let explicit_fresh_variables (doc : Rocq_document.t) (proof : Proof.t) :
                       let mapped =
                         List.map
                           (fun x ->
-                            string_to_intro_pattern_expr x
+                            Intro_pattern.string_to_intro_pattern_expr x
                             |> Option.get |> CAst.make)
                           l
                       in
@@ -1252,7 +1241,7 @@ let explicit_fresh_variables (doc : Rocq_document.t) (proof : Proof.t) :
         in
 
         let intro_pattern_expr =
-          string_to_intro_pattern_expr assert_generated_name
+          Intro_pattern.string_to_intro_pattern_expr assert_generated_name
           |> Option.get |> CAst.make
         in
 
@@ -1286,7 +1275,8 @@ let explicit_fresh_variables (doc : Rocq_document.t) (proof : Proof.t) :
         let intro_pattern_expr =
           List.hd new_vars
           |> List.map (fun x ->
-              string_to_intro_pattern_expr x |> Option.get |> CAst.make)
+              Intro_pattern.string_to_intro_pattern_expr x
+              |> Option.get |> CAst.make)
         in
         let new_raw_tac =
           TacAtom (TacIntroPattern (eflag, intro_pattern_expr)) |> CAst.make
@@ -1479,8 +1469,7 @@ let name_identifier_in_intro_in_node (token : Coq.Limits.Token.t)
     | _ -> tacexpr
   in
   rewrite_node_tacexpr token state_before node
-    ~is_candidate:is_implicit_intro_expr
-    ~f:make_intro_explicit
+    ~is_candidate:is_implicit_intro_expr ~f:make_intro_explicit
 
 let name_identifier_in_intro (doc : Rocq_document.t) (proof : Proof.t) :
     (Transforming_step.t list, Error.t) result =
@@ -1556,11 +1545,28 @@ let fill_args (args : args list)
   | ImplicitBindings implicit_binds -> fill_implicit_holes args implicit_binds
   | ExplicitBindings _ -> args
 
+let[@tail_mod_cons] rec filled_prefix (args : args list) : string list =
+  match args with
+  | Filled value :: tail -> value :: filled_prefix tail
+  | Hole _ :: _ | [] -> []
+
+let make_argument (str_arg : string) :
+    ( Constrexpr.constr_expr_r CAst.t * Constrexpr.explicitation CAst.t option,
+      Error.t )
+    result =
+  let* qualid =
+    try Ok (Libnames.qualid_of_string str_arg)
+    with _ ->
+      Error.format_to_or_error "Invalid qualified identifier %S" str_arg
+  in
+
+  Ok (Constrexpr.CRef (qualid, None) |> CAst.make, None)
+
 let is_explicit_apply_candidate (tacexpr : Ltac_plugin.Tacexpr.raw_tactic_expr)
     : bool =
   let open Ltac_plugin in
   match tacexpr.v with
-  | Tacexpr.TacAtom (TacApply (_, _, _, [])) -> true
+  | Tacexpr.TacAtom (TacApply (true, _, _, [])) -> true
   | _ -> false
 
 let proof_contains_explicit_apply_candidate (p : Proof.t) : bool =
@@ -1574,6 +1580,71 @@ let proof_contains_explicit_apply_candidate (p : Proof.t) : bool =
       | None -> false)
     (Proof.all_nodes p)
 
+let make_apply_before (eflag : bool) (i : int)
+    (bindings : Constrexpr.constr_expr Tacexpr.with_bindings_arg list) :
+    Ltac_plugin.Tacexpr.raw_tactic_expr =
+  let bindings_before = List_utils.take i bindings in
+  if List.length bindings_before > 0 then
+    Tacexpr.TacAtom (TacApply (true, eflag, bindings_before, [])) |> CAst.make
+  else Tacexpr.TacId [] |> CAst.make
+
+(* let map_apply_with_to_explicit_apply_in_tacexpr (state_before: Coq.State.t) *)
+(*       (tacexpr: Ltac_plugin.Tacexpr.raw_tactic_expr) : *)
+(*       Ltac_plugin.Tacexpr.raw_tactic_expr = *)
+(*   let open Ltac_plugin in *)
+(*   let token = Coq.Limits.Token.create () in  *)
+
+let make_explicit_apply (qualid : Libnames.qualid) args =
+  let apply_cref = Constrexpr.CRef (qualid, None) |> CAst.make in
+  if List.length args > 0 then Constrexpr.CApp (apply_cref, args) |> CAst.make
+  else apply_cref
+
+let rewrite_apply_binding ~(token : Coq.Limits.Token.t)
+    ~(state_before : Coq.State.t) ~(eflag : bool) ~bindings ~i binding :
+    (Constrexpr.constr_expr Tacexpr.with_bindings_arg, Error.t) result =
+  let clear_flag, (lemma, lemma_bindings) = binding in
+
+  let* lemma_qualid, args =
+    Constrexpr_utils.decompose_application lemma
+    |> Option_utils.to_result
+         ~none:(Error.string_to_or_error "Unsupported application expression")
+  in
+
+  let apply_before_tacexpr = make_apply_before eflag i bindings in
+
+  let apply_before_str = Ltac.string_of_raw_tactic apply_before_tacexpr in
+
+  let args_str = List.map Constrexpr_utils.constrexpr_to_string args in
+
+  let lemma_name_str = Libnames.string_of_qualid lemma_qualid in
+  let lemma_with_args_str =
+    "(" ^ lemma_name_str ^ " " ^ String.concat " " args_str ^ ")"
+  in
+
+  let* ltac_node = build_ltac_node apply_before_str lemma_with_args_str in
+
+  let* _, diags =
+    Runner.run_node_with_diagnostics token state_before ltac_node
+    |> Result.map_error fst
+  in
+
+  let* inferred_args =
+    parse_diagnostic_into_apply_args lemma_name_str diags
+    |> Option_utils.to_result
+         ~none:
+           (Error.string_to_or_error "Could not infer application arguments")
+  in
+
+  let* explicit_args =
+    fill_args inferred_args lemma_bindings
+    |> filled_prefix
+    |> List_utils.map_result make_argument
+  in
+
+  let application = make_explicit_apply lemma_qualid explicit_args in
+
+  Ok (clear_flag, (application, Tactypes.NoBindings))
+
 (** map apply to explicit apply *)
 let map_apply_to_explicit_apply_in_tacexpr (state_before : Coq.State.t)
     (tacexpr : Ltac_plugin.Tacexpr.raw_tactic_expr) :
@@ -1582,111 +1653,16 @@ let map_apply_to_explicit_apply_in_tacexpr (state_before : Coq.State.t)
   let token = Coq.Limits.Token.create () in
 
   match tacexpr.v with
-  | Tacexpr.TacAtom (TacApply (flag, eflag, bindings, [])) ->
+  | Tacexpr.TacAtom (TacApply (true, eflag, bindings, [])) ->
       let new_bindings =
         List.mapi
           (fun i binding ->
-            let bindings_before = List_utils.take i bindings in
-            let apply_before_tacexpr =
-              if List.length bindings_before > 0 then
-                Tacexpr.TacAtom (TacApply (flag, eflag, bindings_before, []))
-                |> CAst.make
-              else Tacexpr.TacId [] |> CAst.make
-            in
-            let apply_before_str =
-              Ltac.string_of_raw_tactic apply_before_tacexpr
-            in
-
-            let clear_flag, with_bindings = binding in
-            let lemma, lemma_bindings = with_bindings in
-            let args = Constrexpr_utils.get_func_args lemma in
-            let args_str =
-              List.map Constrexpr_utils.constrexpr_to_string args
-            in
-            let lemma_qualid_opt =
-              Constrexpr_utils.get_fun_name_in_constrexpr lemma
-            in
-            match lemma_qualid_opt with
-            | Some lemma_qualid -> (
-                let lemma_name_str = Libnames.string_of_qualid lemma_qualid in
-                let lemma_with_args_str =
-                  "(" ^ lemma_name_str ^ " " ^ String.concat " " args_str ^ ")"
-                in
-                Logs.debug (fun m ->
-                    m "lemma with args str: %s" lemma_with_args_str);
-                let ltac_node =
-                  build_ltac_node apply_before_str lemma_with_args_str
-                  |> Result.get_ok
-                in
-                let ltac_state =
-                  Runner.run_node_with_diagnostics token state_before ltac_node
-                in
-                match ltac_state with
-                | Ok (_state, diags) -> (
-                    let args_opt =
-                      parse_diagnostic_into_apply_args lemma_name_str diags
-                    in
-                    match args_opt with
-                    | Some args -> (
-                        let filled_args = fill_args args lemma_bindings in
-                        let args_without_holes =
-                          List_utils.take_while
-                            (function Filled _ -> true | Hole _ -> false)
-                            filled_args
-                        in
-                        let filled_args_str =
-                          List.map
-                            (fun (x : args) ->
-                              match x with
-                              | Filled value -> value
-                              | Hole _ -> assert false)
-                            args_without_holes
-                        in
-
-                        let new_apply_cref =
-                          Constrexpr.CRef (lemma_qualid, None) |> CAst.make
-                        in
-
-                        let new_apply_args =
-                          List_utils.map_result
-                            (fun x ->
-                              let x_qualid =
-                                try Ok (Libnames.qualid_of_string x)
-                                with _ ->
-                                  Error.format_to_or_error
-                                    "Error converting \"%s\" to a qualified \
-                                     identifier"
-                                    x
-                              in
-                              match x_qualid with
-                              | Ok x_qualid ->
-                                  Ok
-                                    ( Constrexpr.CRef (x_qualid, None)
-                                      |> CAst.make,
-                                      None )
-                              | Error err -> Error err)
-                            filled_args_str
-                        in
-                        match new_apply_args with
-                        | Ok new_apply_args ->
-                            let new_apply_constrexpr =
-                              if List.length new_apply_args > 0 then
-                                Constrexpr.CApp (new_apply_cref, new_apply_args)
-                                |> CAst.make
-                              else new_apply_cref
-                            in
-                            let new_with_binding :
-                                Constrexpr.constr_expr Tactypes.with_bindings =
-                              (new_apply_constrexpr, Tactypes.NoBindings)
-                            in
-                            (clear_flag, new_with_binding)
-                        | Error _ -> binding)
-                    | None -> binding)
-                | Error _ -> binding)
-            | None -> binding)
+            rewrite_apply_binding ~token ~state_before ~eflag ~bindings ~i
+              binding
+            |> Result.value ~default:binding)
           bindings
       in
-      Tacexpr.TacAtom (TacApply (flag, eflag, new_bindings, []))
+      Tacexpr.TacAtom (TacApply (true, eflag, new_bindings, []))
       |> CAst.make ?loc:tacexpr.loc
   | _ -> tacexpr
 

@@ -3,6 +3,20 @@ let intro_pattern_of_varname (varname : string) :
   CAst.make
     (Tactypes.IntroNaming (Namegen.IntroIdentifier (Names.Id.of_string varname)))
 
+let string_to_intro_pattern_naming_expr (x : string) :
+    Namegen.intro_pattern_naming_expr option =
+  let ( let* ) = Option.bind in
+  let* name =
+    try Some (Names.Id.of_string x) with CErrors.UserError _ -> None
+  in
+  Some (Namegen.IntroIdentifier name)
+
+let string_to_intro_pattern_expr (x : string) :
+    'constr Tactypes.intro_pattern_expr option =
+  Option.map
+    (fun a -> Tactypes.IntroNaming a)
+    (string_to_intro_pattern_naming_expr x)
+
 let pair_intro_pattern
     (left_pattern : Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t)
     (right_pattern : Constrexpr.constr_expr Tactypes.intro_pattern_expr CAst.t)
