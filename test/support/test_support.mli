@@ -59,6 +59,18 @@ val check_transformation :
   unit ->
   unit
 
+val test_proof_transformation :
+  Doc.t ->
+  (Rocq_document.t -> Proof.t -> (Transforming_step.t list, Error.t) result) ->
+  unit ->
+  unit
+
+val test_doc_transformation :
+  Doc.t ->
+  (Rocq_document.t -> (Transforming_step.t list, Error.t) result) ->
+  unit ->
+  unit
+
 val remove_node_test :
   remove_method:Rocq_document.remove_method -> int -> Doc.t -> unit -> unit
 

@@ -217,6 +217,40 @@ let check_transformation
   Alcotest.(check (list (pair string range_testable)))
     "Transformed document" expected actual
 
+let test_proof_transformation (doc : Doc.t)
+    (proof_transformation :
+      Rocq_document.t -> Proof.t -> (Transforming_step.t list, Error.t) result)
+    () : unit =
+  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
+  let doc = Rocq_document.parse_document doc |> expect_result_ok in
+
+  let parsed_target = get_target uri_str in
+
+  let new_doc =
+    Transformations.apply_proof_transformation proof_transformation doc
+  in
+
+  let new_doc_res = Result.map document_to_range_representation_pairs new_doc in
+  Alcotest.(check (result (list (pair string range_testable)) error_testable))
+    "The two list should be the same " (Ok parsed_target) new_doc_res
+
+let test_doc_transformation (doc : Doc.t)
+    (doc_transformation :
+      Rocq_document.t -> (Transforming_step.t list, Error.t) result) () : unit =
+  let uri_str = Lang.LUri.File.to_string_uri doc.uri in
+  let doc = Rocq_document.parse_document doc |> expect_result_ok in
+
+  let parsed_target = get_target uri_str in
+
+  let new_doc =
+    Transformations.apply_doc_transformation doc_transformation doc
+  in
+
+  let new_doc_res = Result.map document_to_range_representation_pairs new_doc in
+
+  Alcotest.(check (result (list (pair string range_testable)) error_testable))
+    "The two list should be the same" (Ok parsed_target) new_doc_res
+
 let remove_node_test ~(remove_method : Rocq_document.remove_method)
     (index : int) =
   check_transformation (fun doc ->
