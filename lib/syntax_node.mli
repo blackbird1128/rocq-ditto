@@ -207,6 +207,8 @@ val drop_goal_selector : t -> t
 val add_goal_selector : t -> Goal_select_view.t -> (t, Error.t) result
 val is_auto : t -> bool
 val is_exists : t -> bool
+val is_intro : t -> bool
+val is_implicit_intro : t -> bool
 
 val get_exists_witnesses :
   t -> (Constrexpr.constr_expr Tactypes.bindings list, Error.t) result
@@ -214,6 +216,8 @@ val get_exists_witnesses :
 (* HACK: for now expose from SyntaxNode, later write dedicated module *)
 val auto_alias_kername : Names.KerName.t option Lazy.t
 val exists_alias_kername : Names.KerName.t option Lazy.t
+val implicit_intro_alias_kername : Names.KerName.t option Lazy.t
+val intro_alias_kernames : Names.KerName.t list Lazy.t
 val is_assumption : t -> bool
 val is_intros : t -> bool
 val is_assert : t -> bool

@@ -643,11 +643,13 @@ let add_goal_selector (x : t) (selector : Goal_select_view.t) :
 let get_alias_kername (x : t) : Names.KerName.t option =
   Option.bind (get_raw_tactic_expr x) Ltac.get_alias_kername
 
+let alias_kername_of_string (s : string) =
+  match syntax_node_of_string s Code_point.dummy with
+  | Ok node -> get_alias_kername node
+  | Error _ -> None
+
 let auto_alias_kername : Names.KerName.t option Lazy.t =
-  lazy
-    (match syntax_node_of_string "auto." Code_point.dummy with
-    | Ok node -> get_alias_kername node
-    | Error _ -> None)
+  lazy (alias_kername_of_string "auto.")
 
 let is_auto (x : t) : bool =
   match (get_alias_kername x, Lazy.force auto_alias_kername) with
@@ -655,14 +657,33 @@ let is_auto (x : t) : bool =
   | _ -> false
 
 let exists_alias_kername : Names.KerName.t option Lazy.t =
-  lazy
-    (match syntax_node_of_string "exists X." Code_point.dummy with
-    | Ok node -> get_alias_kername node
-    | Error _ -> None)
+  lazy (alias_kername_of_string "exists X.")
 
 let is_exists (x : t) : bool =
   match (get_alias_kername x, Lazy.force exists_alias_kername) with
   | Some actual, Some expected -> Names.KerName.equal actual expected
+  | _ -> false
+
+let implicit_intro_alias_kername : Names.KerName.t option Lazy.t =
+  lazy (alias_kername_of_string "intro.")
+
+let is_implicit_intro (x : t) : bool =
+  match (get_alias_kername x, Lazy.force implicit_intro_alias_kername) with
+  | Some actual, Some expected -> Names.KerName.equal actual expected
+  | _ -> false
+
+let explicit_intro_alias_kername : Names.KerName.t option Lazy.t =
+  lazy (alias_kername_of_string "intro X.")
+
+let intro_alias_kernames : Names.KerName.t list Lazy.t =
+  lazy
+    (List.filter_map Lazy.force
+       [ implicit_intro_alias_kername; explicit_intro_alias_kername ])
+
+let is_intro (x : t) : bool =
+  match get_alias_kername x with
+  | Some actual ->
+      List.exists (Names.KerName.equal actual) (Lazy.force intro_alias_kernames)
   | _ -> false
 
 let get_exists_witnesses (x : t) :

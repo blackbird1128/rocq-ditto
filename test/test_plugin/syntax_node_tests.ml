@@ -361,6 +361,12 @@ let tests =
       (check_predicate Syntax_node.is_intros "intros [ A | B]." true);
     test "test_dummy.v" "Check that is_intros detect \"intros A B C [D | E].\""
       (check_predicate Syntax_node.is_intros "intros A B C [D | E]." true);
+    test "test_dummy.v" "Check that is_intro detect \"intro.\""
+      (check_predicate Syntax_node.is_intro "intro." true);
+    test "test_dummy.v" "Check that is_intro detect \"intro A.\""
+      (check_predicate Syntax_node.is_intro "intro A." true);
+    test "test_dummy.v" "Check that is intro reject \"intros.\""
+      (check_predicate Syntax_node.is_intro "intros." false);
     test "test_dummy.v" "Check if reformat keep the same id"
       test_reformat_keep_id;
     test "test_dummy.v" "test creating a simple node without error"
