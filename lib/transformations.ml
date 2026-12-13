@@ -1096,9 +1096,6 @@ let is_syntax_node_induction_without_set_var (x : Syntax_node.t) : bool =
         induction_clause_l
   | _ -> false
 
-let attempt_rewrite (f : 'a -> ('a, Error.t) result) (x : 'a) : 'a =
-  Result.value ~default:x (f x)
-
 let explicit_fresh_variables (doc : Rocq_document.t) (proof : Proof.t) :
     (Transforming_step.t list, Error.t) result =
   let token = Coq.Limits.Token.create () in
@@ -1476,11 +1473,11 @@ let name_identifier_in_intro (doc : Rocq_document.t) (proof : Proof.t) :
   rewrite_proof_nodes doc proof ~rewrite:name_identifier_in_intro_in_node
 
 (** filled args contains the value, hole contains the name of the variable*)
-type args = Filled of string | Hole of string
+type inferred_argument = Filled of string | Hole of string
 [@@deriving show { with_path = false }]
 
 let parse_diagnostic_into_apply_args (lemma_name : string)
-    (diags : Lang.Diagnostic.t list) : args list option =
+    (diags : Lang.Diagnostic.t list) : inferred_argument list option =
   match diags with
   | [ diag ] -> (
       let tactic_diagnostic_repr = Pp.string_of_ppcmds diag.message in
@@ -1524,7 +1521,7 @@ let build_ltac_node (apply_prefix : string) (lemma_name : string) :
   in
   Syntax_node.syntax_node_of_string ltac Code_point.dummy
 
-let rec fill_implicit_holes (args : args list)
+let rec fill_implicit_holes (args : inferred_argument list)
     (implicit : Constrexpr.constr_expr list) =
   match args with
   | [] -> []
@@ -1538,20 +1535,22 @@ let rec fill_implicit_holes (args : args list)
               Filled (Constrexpr_utils.constrexpr_to_string imp)
               :: fill_implicit_holes tail_args tail_imp))
 
-let fill_args (args : args list)
-    (bindings : Constrexpr.constr_expr Tactypes.bindings) : args list =
+let fill_args (args : inferred_argument list)
+    (bindings : Constrexpr.constr_expr Tactypes.bindings) :
+    inferred_argument list =
   match bindings with
   | NoBindings -> args
   | ImplicitBindings implicit_binds -> fill_implicit_holes args implicit_binds
   | ExplicitBindings _ -> args
 
-let[@tail_mod_cons] rec filled_prefix (args : args list) : string list =
+let[@tail_mod_cons] rec filled_prefix (args : inferred_argument list) :
+    string list =
   match args with
   | Filled value :: tail -> value :: filled_prefix tail
   | Hole _ :: _ | [] -> []
 
 let make_argument (str_arg : string) :
-    ( Constrexpr.constr_expr_r CAst.t * Constrexpr.explicitation CAst.t option,
+    ( Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option,
       Error.t )
     result =
   let* qualid =
