@@ -1327,15 +1327,8 @@ let explicit_fresh_variables (doc : Rocq_document.t) (proof : Proof.t) :
       let* new_state = Runner.run_node token state node in
       match find_rewriter node with
       | Some rewriter -> (
-          let* old_goals_vars =
-            Runner.reified_goals_at_state token state
-            |> Result.map (List.map Runner.get_hypothesis_names)
-          in
-
-          let* new_goals_vars =
-            Runner.reified_goals_at_state token new_state
-            |> Result.map (List.map Runner.get_hypothesis_names)
-          in
+          let old_goals_vars = Runner.goal_hyps_at_state state in
+          let new_goals_vars = Runner.goal_hyps_at_state new_state in
 
           match rewriter node (Some old_goals_vars) (Some new_goals_vars) with
           | Some x -> Ok (new_state, Replace (node.id, x) :: acc)
@@ -1345,7 +1338,8 @@ let explicit_fresh_variables (doc : Rocq_document.t) (proof : Proof.t) :
 
 let rewrite_node_tacexpr (token : Coq.Limits.Token.t)
     (state_before : Coq.State.t)
-    ?(needs_state : Ltac_plugin.Tacexpr.raw_tactic_expr -> bool = fun _ -> true)
+    ?(is_candidate : Ltac_plugin.Tacexpr.raw_tactic_expr -> bool =
+      fun _ -> true)
     ~(f :
        Coq.State.t ->
        Coq.State.t ->
@@ -1358,7 +1352,7 @@ let rewrite_node_tacexpr (token : Coq.Limits.Token.t)
       let selector_view = Syntax_node.get_goal_selector_opt node in
       let selector = Option.map Goal_select_view.to_goal_select selector_view in
       let* new_tacexpr =
-        Tacexpr_map.tacexpr_map_with_states token ?selector ~needs_state
+        Tacexpr_map.tacexpr_map_with_states token ?selector ~is_candidate
           state_before tacexpr f
       in
       if new_tacexpr = tacexpr then Ok node
@@ -1437,7 +1431,7 @@ let replace_induction_by_destruct_in_node (token : Coq.Limits.Token.t)
     (state_before : Coq.State.t) (node : Syntax_node.t) :
     (Syntax_node.t, Error.t) result =
   rewrite_node_tacexpr token state_before node
-    ~needs_state:is_induction_to_destruct_candidate
+    ~is_candidate:is_induction_to_destruct_candidate
     ~f:map_induction_to_destruct_in_tacexpr
 
 let replace_induction_by_destruct_when_possible (doc : Rocq_document.t)
@@ -1722,7 +1716,7 @@ let explicit_apply_in_node (token : Coq.Limits.Token.t)
       let selector = Option.map Goal_select_view.to_goal_select selector_view in
       let* new_tacexpr =
         Tacexpr_map.tacexpr_map_with_state_before token ?selector
-          ~needs_state:is_explicit_apply_candidate state_before tacexpr
+          ~is_candidate:is_explicit_apply_candidate state_before tacexpr
           map_apply_to_explicit_apply_in_tacexpr
       in
       if new_tacexpr = tacexpr then Ok node
