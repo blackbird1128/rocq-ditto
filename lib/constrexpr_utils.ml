@@ -27,6 +27,18 @@ let get_fun_names_in_constrexpr (term : Constrexpr.constr_expr) :
 let get_func_args (x : Constrexpr.constr_expr) : Constrexpr.constr_expr list =
   match x.v with Constrexpr.CApp (_, args) -> List.map fst args | _ -> []
 
+let decompose_application (lemma : Constrexpr.constr_expr) :
+    (Libnames.qualid * Constrexpr.constr_expr list) option =
+  let rec aux (acc : Constrexpr.constr_expr list)
+      (expr : Constrexpr.constr_expr) =
+    match expr.v with
+    | CRef (qualid, _) -> Some (qualid, acc)
+    | CApp (func, args) -> aux (List.map fst args @ acc) func
+    | CAppExpl ((qualid, _), args) -> Some (qualid, args @ acc)
+    | _ -> None
+  in
+  aux [] lemma
+
 let make_ref (name : string) : Constrexpr.constr_expr =
   let qualid = Libnames.qualid_of_ident (Names.Id.of_string name) in
   CAst.make (Constrexpr.CRef (qualid, None))

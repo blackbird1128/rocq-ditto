@@ -6,6 +6,11 @@ val get_fun_name_in_constrexpr :
 
 val get_fun_names_in_constrexpr : Constrexpr.constr_expr -> Libnames.qualid list
 val get_func_args : Constrexpr.constr_expr -> Constrexpr.constr_expr list
+
+val decompose_application :
+  Constrexpr.constr_expr ->
+  (Libnames.qualid * Constrexpr.constr_expr list) option
+
 val make_ref : string -> Constrexpr.constr_expr
 
 val make_imp :
