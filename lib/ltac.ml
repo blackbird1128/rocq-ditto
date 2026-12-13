@@ -34,25 +34,26 @@ let get_alias_kername (t : Tacexpr.raw_tactic_expr) : Names.KerName.t option =
 
 let make_alias_kername (kername : Names.KerName.t)
     (args : Genarg.raw_generic_argument list) : Tacexpr.raw_tactic_expr =
-  let gen_tactic_args =
-    List.map (fun x -> Ltac_plugin.Tacexpr.TacGeneric (None, x)) args
-  in
-  Ltac_plugin.Tacexpr.TacAlias (kername, gen_tactic_args) |> CAst.make
+  let gen_tactic_args = List.map (fun x -> Tacexpr.TacGeneric (None, x)) args in
+  Tacexpr.TacAlias (kername, gen_tactic_args) |> CAst.make
 
-let string_of_raw_tactic (tac : Ltac_plugin.Tacexpr.raw_tactic_expr) : string =
+let pp_raw_tactic (fmt : Format.formatter) (tac : Tacexpr.raw_tactic_expr) :
+    unit =
   let env = Global.env () in
   let evd = Evd.from_env env in
-  Pptactic.pr_raw_tactic env evd tac |> Pp.string_of_ppcmds
+  Format.fprintf fmt "%s"
+    (Pptactic.pr_raw_tactic env evd tac |> Pp.string_of_ppcmds)
 
-let get_tac_generic_genarg
-    (x : Ltac_plugin.Tacexpr.r_dispatch Ltac_plugin.Tacexpr.gen_tactic_arg) :
+let string_of_raw_tactic (tac : Tacexpr.raw_tactic_expr) : string =
+  Format.asprintf "%a" pp_raw_tactic tac
+
+let get_tac_generic_genarg (x : Tacexpr.r_dispatch Tacexpr.gen_tactic_arg) :
     Genarg.rlevel Genarg.generic_argument option =
   match x with Tacexpr.TacGeneric (_, genarg) -> Some genarg | _ -> None
 
 let map_assert_constr_expr
     (f : Constrexpr.constr_expr -> Constrexpr.constr_expr)
-    (tacexpr : Ltac_plugin.Tacexpr.raw_tactic_expr) :
-    Ltac_plugin.Tacexpr.raw_tactic_expr =
+    (tacexpr : Tacexpr.raw_tactic_expr) : Tacexpr.raw_tactic_expr =
   let open Ltac_plugin.Tacexpr in
   match tacexpr.v with
   | TacAtom (TacAssert (a, b, c, d, asrt)) ->
@@ -66,8 +67,7 @@ let map_assert_constr_expr
 (* restrict mapping to the cut tactic, used to avoid a too general rewrite *)
 (* restricted to terms *)
 let map_cut_constr_expr (f : Constrexpr.constr_expr -> Constrexpr.constr_expr)
-    (tacexpr : Ltac_plugin.Tacexpr.raw_tactic_expr) :
-    Ltac_plugin.Tacexpr.raw_tactic_expr =
+    (tacexpr : Tacexpr.raw_tactic_expr) : Tacexpr.raw_tactic_expr =
   let open Ltac_plugin.Tacexpr in
   match tacexpr.v with
   | TacArg (TacCall call_arg) -> (
@@ -103,8 +103,8 @@ let map_bindings (f : Constrexpr.constr_expr -> Constrexpr.constr_expr)
            args)
 
 let map_bindings_list_arg (f : Constrexpr.constr_expr -> Constrexpr.constr_expr)
-    (arg : Ltac_plugin.Tacexpr.r_dispatch Ltac_plugin.Tacexpr.gen_tactic_arg) :
-    Ltac_plugin.Tacexpr.r_dispatch Ltac_plugin.Tacexpr.gen_tactic_arg =
+    (arg : Tacexpr.r_dispatch Tacexpr.gen_tactic_arg) :
+    Tacexpr.r_dispatch Tacexpr.gen_tactic_arg =
   let open Ltac_plugin.Tacexpr in
   match arg with
   | TacGeneric (isquot, genarg) -> (
@@ -120,8 +120,7 @@ let map_bindings_list_arg (f : Constrexpr.constr_expr -> Constrexpr.constr_expr)
 
 let map_exists_constr_expr
     (f : Constrexpr.constr_expr -> Constrexpr.constr_expr)
-    (tacexpr : Ltac_plugin.Tacexpr.raw_tactic_expr) :
-    Ltac_plugin.Tacexpr.raw_tactic_expr =
+    (tacexpr : Tacexpr.raw_tactic_expr) : Tacexpr.raw_tactic_expr =
   let open Ltac_plugin.Tacexpr in
   match tacexpr.v with
   | TacAlias (kername, args) ->
@@ -137,10 +136,8 @@ let map_exists_constr_expr
       else tacexpr
   | _ -> tacexpr
 
-let split_tac_then (tacexpr : Ltac_plugin.Tacexpr.raw_tactic_expr) :
-    ( Ltac_plugin.Tacexpr.raw_tactic_expr * Ltac_plugin.Tacexpr.raw_tactic_expr,
-      Error.t )
-    result =
+let split_tac_then (tacexpr : Tacexpr.raw_tactic_expr) :
+    (Tacexpr.raw_tactic_expr * Tacexpr.raw_tactic_expr, Error.t) result =
   let open Ltac_plugin.Tacexpr in
   match tacexpr.v with
   | TacThen (a, b) -> Ok (a, b)
