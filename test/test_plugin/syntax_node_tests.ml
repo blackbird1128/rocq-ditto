@@ -90,60 +90,8 @@ let test_creating_a_proof_invalid_closing_node (_ : Doc.t) () : unit =
          (Syntax_node.repr invalid_end))
       proof_status)
 
-let test_is_auto_simple_auto (_ : Doc.t) () : unit =
-  Alcotest.(check bool)
-    "auto. should be detected by is_auto" true
-    (Syntax_node.is_auto (node "auto."))
-
-let test_is_auto_auto_three (_ : Doc.t) () : unit =
-  Alcotest.(check bool)
-    "auto 3. should be detected by is_auto" true
-    (Syntax_node.is_auto (node "auto 3."))
-
-let test_not_is_auto_eauto (_ : Doc.t) () : unit =
-  Alcotest.(check bool)
-    "eauto should not be detected by is_auto" false
-    (Syntax_node.is_auto (node "eauto."))
-
-let test_not_is_auto_trivial (_ : Doc.t) () : unit =
-  Alcotest.(check bool)
-    "trivial should not be detected by is_auto" false
-    (Syntax_node.is_auto (node "trivial."))
-
-let test_not_is_auto_composed (_ : Doc.t) () : unit =
-  Alcotest.(check bool)
-    "auto composed with other nodes should not be detected by is_auto" false
-    (Syntax_node.is_auto (node "auto; easy."))
-
-let test_is_exists_simple (_ : Doc.t) () : unit =
-  Alcotest.(check bool)
-    "exists X. should be detected by is_exists" true
-    (Syntax_node.is_exists (node "exists X."))
-
-let test_not_is_exists_eexists (_ : Doc.t) () : unit =
-  Alcotest.(check bool)
-    "eexists X. should not be detected by is_exists" false
-    (Syntax_node.is_exists (node "eexists X."))
-
-let test_is_intros_simple (_ : Doc.t) () : unit =
-  Alcotest.(check bool)
-    "intros. should be detected by is_intros" true
-    (Syntax_node.is_intros (node "intros."))
-
-let test_is_intros_with_params (_ : Doc.t) () : unit =
-  Alcotest.(check bool)
-    "intros A B C. should be detected by is_intros" true
-    (Syntax_node.is_intros (node "intros A B C."))
-
-let test_is_intros_with_intro_pattern (_ : Doc.t) () : unit =
-  Alcotest.(check bool)
-    "intros [A | B]. should be detected by is_intros" true
-    (Syntax_node.is_intros (node "intros [ A | B]."))
-
-let test_is_intros_with_nested_intro_pattern (_ : Doc.t) () : unit =
-  Alcotest.(check bool)
-    "intros A B C [D | E ]. should be detected by is_intros" true
-    (Syntax_node.is_intros (node "intros A B C [D | E]."))
+let check_predicate ?start predicate input expected (_ : Doc.t) () =
+  Alcotest.(check bool) input expected (predicate (node ?start input))
 
 let test_reformat_keep_id (_ : Doc.t) () : unit =
   let content_node = node "Compute 1 + 1." in
@@ -360,23 +308,6 @@ let test_selecting_all_goal_with_goal_select (doc : Doc.t) () : unit =
       (result (list reified_goal_testable) error_testable)
       "All goals should be selected in order" (Ok expected_goals) selected_goals)
 
-let test_detecting_proof_with (_ : Doc.t) () : unit =
-  let node = node ~start:Code_point.origin "Proof with easy." in
-
-  let is_node_proof_with = Syntax_node.is_proof_with node in
-  Alcotest.(
-    check bool "The node should be detected as a \"Proof with\"" true
-      is_node_proof_with)
-
-let test_not_detecting_simple_proof_command_with_proof_with (_ : Doc.t) () :
-    unit =
-  let node = node ~start:Code_point.origin "Proof." in
-
-  let is_node_proof_with = Syntax_node.is_proof_with node in
-  Alcotest.(
-    check bool "The node should not have been detected as a \"Proof with\""
-      false is_node_proof_with)
-
 let test_of_coq_ast_in_state (doc : Doc.t) () =
   let parsed_doc = Rocq_document.parse_document doc |> expect_result_ok in
   let token = Coq.Limits.Token.create () in
@@ -409,27 +340,27 @@ let test_of_coq_ast_in_state (doc : Doc.t) () =
 let tests =
   [
     test "test_dummy.v" "Check if is_auto detect \"auto.\""
-      test_is_auto_simple_auto;
+      (check_predicate Syntax_node.is_auto "auto." true);
     test "test_dummy.v" "Check if is_auto detect \"auto 3.\""
-      test_is_auto_auto_three;
+      (check_predicate Syntax_node.is_auto "auto 3." true);
     test "test_dummy.v" "Check that is_auto doesn't detect trivial"
-      test_not_is_auto_trivial;
+      (check_predicate Syntax_node.is_auto "trivial." false);
     test "test_dummy.v" "Check that is_auto doesn't detect eauto"
-      test_not_is_auto_eauto;
+      (check_predicate Syntax_node.is_auto "eauto." false);
     test "test_dummy.v" "Check that is_auto doesn't detect composed auto"
-      test_not_is_auto_composed;
+      (check_predicate Syntax_node.is_auto "auto; easy." false);
     test "test_dummy.v" "Check if is_exists detect \"exists X.\""
-      test_is_exists_simple;
+      (check_predicate Syntax_node.is_exists "exists X." true);
     test "test_dummy.v" "Check that is_exists doesn't detect eexists"
-      test_not_is_exists_eexists;
+      (check_predicate Syntax_node.is_exists "eexists X." false);
     test "test_dummy.v" "Check that is_intros detect \"intros.\""
-      test_is_intros_simple;
+      (check_predicate Syntax_node.is_intros "intros." true);
     test "test_dummy.v" "Check that is_intros detect \"intros A B C.\""
-      test_is_intros_with_params;
+      (check_predicate Syntax_node.is_intros "intros A B C." true);
     test "test_dummy.v" "Check that is_intros detect \"intros [A | B].\""
-      test_is_intros_with_intro_pattern;
+      (check_predicate Syntax_node.is_intros "intros [ A | B]." true);
     test "test_dummy.v" "Check that is_intros detect \"intros A B C [D | E].\""
-      test_is_intros_with_nested_intro_pattern;
+      (check_predicate Syntax_node.is_intros "intros A B C [D | E]." true);
     test "test_dummy.v" "Check if reformat keep the same id"
       test_reformat_keep_id;
     test "test_dummy.v" "test creating a simple node without error"
@@ -469,11 +400,13 @@ let tests =
       "test apply an all selecting Goal_select_view to a list of goals"
       test_selecting_all_goal_with_goal_select;
     test "test_dummy.v" "test checking if detecting \"Proof with\" is correct"
-      test_detecting_proof_with;
+      (check_predicate ~start:Code_point.origin Syntax_node.is_proof_with
+         "Proof with easy." true);
     test "test_dummy.v"
       "test checking if detecting Proof with doesnt detect normal Proof \
        commands"
-      test_not_detecting_simple_proof_command_with_proof_with;
+      (check_predicate ~start:Code_point.origin Syntax_node.is_proof_with
+         "Proof." false);
     test "ex_rename_definition_notation_state.v"
       "test creating a syntax node that depends on the state"
       test_of_coq_ast_in_state;

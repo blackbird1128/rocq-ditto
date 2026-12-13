@@ -3,27 +3,6 @@ open Fleche
 open Ditto_test_support.Test_support
 open Test_case
 
-let test_proof_parsing_ex2 (doc : Doc.t) () : unit =
-  check_proof_statuses [ Proof.Proved ] doc ()
-
-let test_parsing_admit (doc : Doc.t) () : unit =
-  check_proof_statuses [ Proof.Admitted ] doc ()
-
-let test_parsing_defined (doc : Doc.t) () : unit =
-  check_proof_statuses [ Proof.Proved ] doc ()
-
-let test_parsing_function (doc : Doc.t) () : unit =
-  check_proof_statuses [ Proof.Proved ] doc ()
-
-let test_parsing_abort1 (doc : Doc.t) () : unit =
-  check_proof_statuses [ Proof.Aborted ] doc ()
-
-let test_parsing_abort2 (doc : Doc.t) () : unit =
-  check_proof_statuses [ Proof.Aborted; Proof.Proved ] doc ()
-
-let test_parsing_instance (doc : Doc.t) () : unit =
-  check_proof_statuses [ Proof.Proved ] doc ()
-
 let test_parsing_unicode (doc : Doc.t) () : unit =
   let doc = Rocq_document.parse_document doc |> expect_result_ok in
   let proofs = expect_result_ok (Rocq_document.get_proofs doc) in
@@ -95,13 +74,19 @@ let test_proof_parsing_multiple_proofs_ex3 (doc : Doc.t) () : unit =
 let tests =
   [
     test "ex_parsing2.v" "test parsing basic proof properties ex 2"
-      test_proof_parsing_ex2;
-    test "ex_admit.v" "test parsing admitted proof" test_parsing_admit;
-    test "ex_definition1.v" "test parsing defined proof" test_parsing_defined;
-    test "ex_function1.v" "test parsing function proof" test_parsing_function;
-    test "ex_abort1.v" "test parsing aborted proof 1" test_parsing_abort1;
-    test "ex_abort2.v" "test parsing aborted proof 2" test_parsing_abort2;
-    test "ex_instance1.v" "test parsing an instance proof" test_parsing_instance;
+      (check_proof_statuses [ Proof.Proved ]);
+    test "ex_admit.v" "test parsing admitted proof"
+      (check_proof_statuses [ Proof.Admitted ]);
+    test "ex_definition1.v" "test parsing defined proof"
+      (check_proof_statuses [ Proof.Proved ]);
+    test "ex_function1.v" "test parsing function proof"
+      (check_proof_statuses [ Proof.Proved ]);
+    test "ex_abort1.v" "test parsing aborted proof 1"
+      (check_proof_statuses [ Proof.Aborted ]);
+    test "ex_abort2.v" "test parsing aborted proof 2"
+      (check_proof_statuses [ Proof.Aborted; Proof.Proved ]);
+    test "ex_instance1.v" "test parsing an instance proof"
+      (check_proof_statuses [ Proof.Proved ]);
     test "ex_unicode.v" "test parsing a file containing Unicode"
       test_parsing_unicode;
     test "ex_parsing2.v" "Check proof name and steps"

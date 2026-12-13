@@ -27,28 +27,6 @@ let test_id_assign_document (doc : Doc.t) () : unit =
   let nodes_ids = List.map (fun (x : Syntax_node.t) -> x.id) doc.elements in
   check_list_unique ~eq:Uuidm.equal ~pp:Uuidm.pp nodes_ids
 
-let test_removing_and_leaving_blank (doc : Doc.t) () : unit =
-  remove_node_test ~remove_method:LeaveBlank 3 doc ()
-
-let test_removing_and_leaving_blank_multiple_line_nodes (doc : Doc.t) () : unit
-    =
-  remove_node_test ~remove_method:LeaveBlank 1 doc ()
-
-let test_removing_and_leaving_blank_middle_of_line (doc : Doc.t) () : unit =
-  remove_node_test ~remove_method:LeaveBlank 4 doc ()
-
-let test_removing_only_node_on_line (doc : Doc.t) () : unit =
-  remove_node_test ~remove_method:ShiftNode 0 doc ()
-
-let test_removing_multiple_line_node (doc : Doc.t) () : unit =
-  remove_node_test ~remove_method:ShiftNode 1 doc ()
-
-let test_removing_node_middle_of_line (doc : Doc.t) () : unit =
-  remove_node_test ~remove_method:ShiftNode 1 doc ()
-
-let test_removing_node_with_one_node_left_same_line (doc : Doc.t) () : unit =
-  remove_node_test ~remove_method:ShiftNode 4 doc ()
-
 let test_adding_node_on_empty_line (doc : Doc.t) () : unit =
   let start_point = point ~line:1 ~char:0 in
   let node = node ~start:start_point "Compute 2." in
@@ -228,21 +206,22 @@ let tests =
       "test that node are uniquely assigned an ID with comments"
       test_id_assign_document;
     test "ex_removing1.v" "test removing only node on a line"
-      test_removing_only_node_on_line;
+      (remove_node_test ~remove_method:ShiftNode 0);
     test "ex_removing2.v" "test removing a node spanning multiple lines"
-      test_removing_multiple_line_node;
+      (remove_node_test ~remove_method:ShiftNode 1);
     test "ex_removing3.v" "test removing a node in the middle of a line"
-      test_removing_node_middle_of_line;
+      (remove_node_test ~remove_method:ShiftNode 1);
     test "ex_removing4.v" "test removing a node on the right of a line"
-      test_removing_node_with_one_node_left_same_line;
+      (remove_node_test ~remove_method:ShiftNode 4);
     test "ex_removing_and_leaving_blank1.v"
-      "test removing a node and leaving blank" test_removing_and_leaving_blank;
+      "test removing a node and leaving blank"
+      (remove_node_test ~remove_method:LeaveBlank 3);
     test "ex_removing_and_leaving_blank2.v"
       "test removing a multi-lines node and leave it blank"
-      test_removing_and_leaving_blank_multiple_line_nodes;
+      (remove_node_test ~remove_method:LeaveBlank 1);
     test "ex_removing_and_leaving_blank3.v"
       "test removing a node and leaving a blank in the middle of a line"
-      test_removing_and_leaving_blank_middle_of_line;
+      (remove_node_test ~remove_method:LeaveBlank 4);
     test "ex_adding1.v" "test searching node" test_searching_node;
     test "ex_adding1.v" "test adding new nodes on an empty line"
       test_adding_node_on_empty_line;

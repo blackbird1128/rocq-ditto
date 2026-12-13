@@ -60,14 +60,14 @@ val check_transformation :
   unit
 
 val test_proof_transformation :
-  Doc.t ->
   (Rocq_document.t -> Proof.t -> (Transforming_step.t list, Error.t) result) ->
+  Doc.t ->
   unit ->
   unit
 
 val test_doc_transformation :
-  Doc.t ->
   (Rocq_document.t -> (Transforming_step.t list, Error.t) result) ->
+  Doc.t ->
   unit ->
   unit
 

@@ -217,10 +217,10 @@ let check_transformation
   Alcotest.(check (list (pair string range_testable)))
     "Transformed document" expected actual
 
-let test_proof_transformation (doc : Doc.t)
+let test_proof_transformation
     (proof_transformation :
       Rocq_document.t -> Proof.t -> (Transforming_step.t list, Error.t) result)
-    () : unit =
+    (doc : Doc.t) () : unit =
   let uri_str = Lang.LUri.File.to_string_uri doc.uri in
   let doc = Rocq_document.parse_document doc |> expect_result_ok in
 
@@ -234,9 +234,10 @@ let test_proof_transformation (doc : Doc.t)
   Alcotest.(check (result (list (pair string range_testable)) error_testable))
     "The two list should be the same " (Ok parsed_target) new_doc_res
 
-let test_doc_transformation (doc : Doc.t)
+let test_doc_transformation
     (doc_transformation :
-      Rocq_document.t -> (Transforming_step.t list, Error.t) result) () : unit =
+      Rocq_document.t -> (Transforming_step.t list, Error.t) result)
+    (doc : Doc.t) () : unit =
   let uri_str = Lang.LUri.File.to_string_uri doc.uri in
   let doc = Rocq_document.parse_document doc |> expect_result_ok in
 
