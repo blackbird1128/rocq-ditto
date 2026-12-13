@@ -1440,67 +1440,51 @@ let replace_induction_by_destruct_when_possible (doc : Rocq_document.t)
     rewrite_proof_nodes doc proof ~rewrite:replace_induction_by_destruct_in_node
   else Ok []
 
-let map_intro_to_explicit_intro_in_tacexpr (state_before : Coq.State.t)
-    (state_after : Coq.State.t) (tacexpr : Ltac_plugin.Tacexpr.raw_tactic_expr)
-    : Ltac_plugin.Tacexpr.raw_tactic_expr =
+let is_implicit_intro_expr (tacexpr : Ltac_plugin.Tacexpr.raw_tactic_expr) :
+    bool =
   match tacexpr.v with
-  | Ltac_plugin.Tacexpr.TacAlias (kername, []) -> (
-      let label = Names.Label.to_string (Names.KerName.label kername) in
-      let is_intro =
-        String.equal label "intro"
-        || String.starts_with ~prefix:"intro_"
-             label (* this isn't very precise for now *)
-      in
-      if not is_intro then tacexpr
-      else
-        let old_goals_vars = Runner.goal_hyps_at_state state_before in
-        let new_goals_vars = Runner.goal_hyps_at_state state_after in
+  | Ltac_plugin.Tacexpr.TacAlias (kername, []) ->
+      Option.equal Names.KerName.equal (Some kername)
+        (Lazy.force Syntax_node.implicit_intro_alias_kername)
+  | _ -> false
 
-        match
-          Runner.get_new_vars (Some old_goals_vars) (Some new_goals_vars)
-        with
-        | Some new_vars when List.length new_vars > 0 ->
-            let first_vars = List.hd new_vars in
-            let all_same =
-              List.for_all
-                (fun x -> List.equal String.equal x first_vars)
-                new_vars
-            in
-            if all_same then
-              let first_var = List.hd first_vars in
-              let first_var_id = Names.Id.of_string first_var in
-              let first_var_id_genarg =
-                Raw_gen_args_converter.raw_generic_argument_of_id first_var_id
-              in
-              let gen_tac_arg =
-                Ltac_plugin.Tacexpr.TacGeneric (None, first_var_id_genarg)
-              in
-
-              let intro_n_kername =
-                Syntax_node.string_to_raw_tactic_expr "intro n."
-                |> Result.get_ok |> Ltac.get_alias_kername |> Option.get
-              in
-
-              let explicit_intro_raw_tac =
-                Ltac_plugin.Tacexpr.TacAlias (intro_n_kername, [ gen_tac_arg ])
-                |> CAst.make
-              in
-              explicit_intro_raw_tac
-            else tacexpr
-        | _ -> tacexpr
-      (* No variables introduced by intro, something has gone wrong, the proof is probably malformed *)
-      )
-  | _ -> tacexpr
-
-let name_indentifier_in_intro_in_node (token : Coq.Limits.Token.t)
+let name_identifier_in_intro_in_node (token : Coq.Limits.Token.t)
     (state_before : Coq.State.t) (node : Syntax_node.t) :
     (Syntax_node.t, Error.t) result =
+  let make_intro_explicit state_before state_after tacexpr =
+    let old_goals_vars = Runner.goal_hyps_at_state state_before in
+    let new_goals_vars = Runner.goal_hyps_at_state state_after in
+
+    match Runner.get_new_vars (Some old_goals_vars) (Some new_goals_vars) with
+    | Some ([ first_var ] :: remaining)
+      when List.for_all (List.equal String.equal [ first_var ]) remaining ->
+        let first_var_id = Names.Id.of_string first_var in
+        let first_var_id_genarg =
+          Raw_gen_args_converter.raw_generic_argument_of_id first_var_id
+        in
+        let gen_tac_arg =
+          Ltac_plugin.Tacexpr.TacGeneric (None, first_var_id_genarg)
+        in
+
+        let intro_n_kername =
+          Syntax_node.string_to_raw_tactic_expr "intro n."
+          |> Result.get_ok |> Ltac.get_alias_kername |> Option.get
+        in
+
+        let explicit_intro_raw_tac =
+          Ltac_plugin.Tacexpr.TacAlias (intro_n_kername, [ gen_tac_arg ])
+          |> CAst.make
+        in
+        explicit_intro_raw_tac
+    | _ -> tacexpr
+  in
   rewrite_node_tacexpr token state_before node
-    ~f:map_intro_to_explicit_intro_in_tacexpr
+    ~is_candidate:is_implicit_intro_expr
+    ~f:make_intro_explicit
 
 let name_identifier_in_intro (doc : Rocq_document.t) (proof : Proof.t) :
     (Transforming_step.t list, Error.t) result =
-  rewrite_proof_nodes doc proof ~rewrite:name_indentifier_in_intro_in_node
+  rewrite_proof_nodes doc proof ~rewrite:name_identifier_in_intro_in_node
 
 (** filled args contains the value, hole contains the name of the variable*)
 type args = Filled of string | Hole of string
