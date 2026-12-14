@@ -67,17 +67,18 @@ let cut (cut_point : string) (container : string) :
   in
   loop 0
 
+let is_whitespace = function ' ' | '\t' | '\n' | '\r' -> true | _ -> false
+
 let split_words (line : string) : string list =
   let rec skip_spaces i =
     if i < String.length line then
-      match line.[i] with ' ' | '\t' -> skip_spaces (i + 1) | _ -> i
+      if is_whitespace line.[i] then skip_spaces (i + 1) else i
     else i
   in
   let rec take_word i j =
     if j < String.length line then
-      match line.[j] with
-      | ' ' | '\t' -> (String.sub line i (j - i), j)
-      | _ -> take_word i (j + 1)
+      if is_whitespace line.[j] then (String.sub line i (j - i), j)
+      else take_word i (j + 1)
     else (String.sub line i (j - i), j)
   in
   let rec loop i acc =

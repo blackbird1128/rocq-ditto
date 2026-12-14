@@ -152,6 +152,16 @@ let test_split_words_trimming () =
     [ "hello"; "world" ]
     (split_words "  hello  world  ")
 
+let test_split_words_newline () =
+  check (list string) "Each word should be split at the newline"
+    [ "hello"; "world" ]
+    (split_words "hello \n world")
+
+let test_split_words_crlf () =
+  check (list string) "Each word should be split at the CRLF"
+    [ "hello"; "world" ]
+    (split_words "hello \r\n world")
+
 let test_split_at_simple () =
   check
     (result (pair string string) error_testable)
@@ -347,6 +357,10 @@ let () =
             test_split_words_tab;
           test_case "test splitting words correctly trim" `Quick
             test_split_words_trimming;
+          test_case "test splitting words around a newline" `Quick
+            test_split_words_newline;
+          test_case "test splitting words around CRLF" `Quick
+            test_split_words_crlf;
           test_case "test splitting at char simple string" `Quick
             test_split_at_simple;
           test_case "test splitting at char empty string" `Quick
