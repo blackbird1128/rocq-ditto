@@ -162,6 +162,15 @@ let test_split_words_crlf () =
     [ "hello"; "world" ]
     (split_words "hello \r\n world")
 
+let test_split_words_line_break separator () =
+  check (list string) "A line break alone separates two words"
+    [ "hello"; "world" ]
+    (split_words ("hello" ^ separator ^ "world"))
+
+let test_split_words_only_line_breaks () =
+  check (list string) "Line breaks alone produce no words" []
+    (split_words "\n\r\n")
+
 let test_split_at_simple () =
   check
     (result (pair string string) error_testable)
@@ -361,6 +370,14 @@ let () =
             test_split_words_newline;
           test_case "test splitting words around CRLF" `Quick
             test_split_words_crlf;
+          test_case "split words separated by LF alone" `Quick
+            (test_split_words_line_break "\n");
+          test_case "split words separated by CRLF alone" `Quick
+            (test_split_words_line_break "\r\n");
+          test_case "split words separated by CR alone" `Quick
+            (test_split_words_line_break "\r");
+          test_case "split a string containing only line breaks" `Quick
+            test_split_words_only_line_breaks;
           test_case "test splitting at char simple string" `Quick
             test_split_at_simple;
           test_case "test splitting at char empty string" `Quick
