@@ -54,6 +54,8 @@ let synterp_vernac_expr_testable =
       Sexplib.Sexp.pp_mach fmt s)
     ( = )
 
+let raw_tactic_expr_testable = Alcotest.testable Ltac.pp_raw_tactic ( = )
+
 let expect_ok ~(context : string) ~(pp_error : 'e Fmt.t) : ('a, 'e) result -> 'a
     = function
   | Ok value -> value
@@ -163,6 +165,11 @@ let get_target (uri_str : string) : (string * Code_range.t) list =
   let target_doc = Yojson.Safe.from_file target in
   parse_json_target target_doc
 
+let raw_tacexpr (repr : string) : Ltac_plugin.Tacexpr.raw_tactic_expr =
+  Syntax_node.string_to_raw_tactic_expr repr
+  |> expect_result_ok
+       ~context:(Printf.sprintf "Create a raw tacexpr from %s" repr)
+
 let point ~(line : int) ~(char : int) : Code_point.t =
   Code_point.make ~line ~character:char
   |> expect_result_ok ~context:"creating a point for testing"
@@ -191,9 +198,6 @@ let parse_document (doc : Doc.t) : Rocq_document.t =
 
 let get_proofs (doc : Doc.t) : Proof.t list =
   parse_document doc |> Rocq_document.get_proofs |> expect_result_ok
-
-let get_first_proof (doc : Doc.t) : Proof.t =
-  get_proofs doc |> expect_head ~context:"Expected a proof"
 
 let check_proof_statuses (expected : Proof.proof_status list) (doc : Doc.t) () =
   let actual = get_proofs doc |> List.map Proof.status in

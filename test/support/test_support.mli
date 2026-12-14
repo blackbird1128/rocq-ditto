@@ -23,6 +23,9 @@ val vernac_control_gen_r_testable :
 val synterp_vernac_expr_testable :
   Vernacexpr.synterp_vernac_expr Alcotest.testable
 
+val raw_tactic_expr_testable :
+  Ltac_plugin.Tacexpr.raw_tactic_expr Alcotest.testable
+
 val testable_nary_tree :
   (Format.formatter -> 'a -> unit) ->
   ('a -> 'a -> bool) ->
@@ -43,6 +46,7 @@ val document_to_range_representation_pairs :
   Rocq_document.t -> (string * Code_range.t) list
 
 val get_target : string -> (string * Code_range.t) list
+val raw_tacexpr : string -> Ltac_plugin.Tacexpr.raw_tactic_expr
 val point : line:int -> char:int -> Code_point.t
 val range : start:Code_point.t -> end_:Code_point.t -> Code_range.t
 val node : ?start:Code_point.t -> string -> Syntax_node.t

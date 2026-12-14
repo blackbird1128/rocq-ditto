@@ -27,7 +27,13 @@
  (package coq-ditto)
  (modules test_constrexpr_map)
  (libraries ditto alcotest))
-  
+
+(test
+ (name test_tacexpr_map)
+ (package coq-ditto)
+ (modules test_tacexpr_map)
+ (libraries ditto ditto_test_support alcotest))
+
 (test
  (name test_list_utils)
  (package coq-ditto)
