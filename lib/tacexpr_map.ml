@@ -686,14 +686,11 @@ and prefix_until_tac_thens3_parts ~(hit : hit)
               | None -> (
                   let rest_l = Array.to_list rest in
                   match find_branch_prefix ~hit ~eq ~target rest_l with
-                  | Some (k, pre_k) -> (
-                      match hit with
-                      | Before -> Some t
-                      | Include ->
-                          let rest =
-                            focus_to_prefix k pre_k rest_l |> Array.of_list
-                          in
-                          rebuild t (idtac_array first) (mk_idtac ()) rest)
+                  | Some (k, pre_k) ->
+                      let rest =
+                        focus_to_prefix k pre_k rest_l |> Array.of_list
+                      in
+                      rebuild t (idtac_array first) (mk_idtac ()) rest
                   | None -> None))))
   | _ -> None
 
