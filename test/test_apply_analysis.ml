@@ -1,0 +1,123 @@
+open Ditto
+open Ditto_test_support.Test_support
+open Constrexpr_utils
+open Apply_analysis
+
+let application_argument_testable =
+  Alcotest.testable pp_application_argument ( = )
+
+let c_constr = make_ref "C"
+let d_constr = make_ref "D"
+let a = Inferred "A"
+let b = Inferred "B"
+let c = Supplied "C"
+let d = Supplied "D"
+let x = Unresolved "X"
+let y = Unresolved "Y"
+
+let test_fill_implicit_holes_both_empty () =
+  Alcotest.(check (list application_argument_testable))
+    "the result should be empty" []
+    (fill_implicit_holes [] [])
+
+let test_fill_implicit_holes_bindings_empty () =
+  Alcotest.(check (list application_argument_testable))
+    "the result should be the same as input" [ a; b ]
+    (fill_implicit_holes [ a; b ] [])
+
+let test_fill_implicit_holes_one_to_bind_first () =
+  Alcotest.(check (list application_argument_testable))
+    "the result should have (x := c)" [ c; a; y ]
+    (fill_implicit_holes [ x; a; y ] [ c_constr ])
+
+let test_fill_implicit_holes_one_to_bind_middle () =
+  Alcotest.(check (list application_argument_testable))
+    "the result should have (x := c)" [ a; c; y ]
+    (fill_implicit_holes [ a; x; y ] [ c_constr ])
+
+let test_fill_implicit_holes_two_bindings () =
+  Alcotest.(check (list application_argument_testable))
+    "the result should have (x := c) (y := d)" [ a; c; b; d ]
+    (fill_implicit_holes [ a; x; b; y ] [ c_constr; d_constr ])
+
+(* TODO: rename filled_prefix *)
+
+let test_explicit_arguments_empty () =
+  Alcotest.(check (list string))
+    "the result should be empty" [] (filled_prefix [])
+
+let test_explicit_arguments_simple () =
+  Alcotest.(check (list string))
+    "both arguments should be explicit" [ "A"; "B" ]
+    (filled_prefix [ a; b ])
+
+let test_explicit_arguments_unresolved_first () =
+  Alcotest.(check (list string))
+    "an unresolved first argument leaves an empty prefix" []
+    (filled_prefix [ x; a ])
+
+let test_explicit_arguments_unresolved_last () =
+  Alcotest.(check (list string))
+    "the prefix includes both inferred and supplied arguments" [ "A"; "C" ]
+    (filled_prefix [ a; c; x ])
+
+let test_explicit_arguments_unresolved_middle () =
+  Alcotest.(check (list string))
+    "the prefix stops at the first unresolved argument" [ "A" ]
+    (filled_prefix [ a; x; b ])
+
+let test_parse_diagnostic messages expected () =
+  Alcotest.(check (option (list application_argument_testable)))
+    "parsed application arguments" expected
+    (parse_diagnostic_into_apply_args "lemma" (List.map diagnostic messages))
+
+let () =
+  Alcotest.run "Apply analysis"
+    [
+      ( "parse diagnostic",
+        [
+          Alcotest.test_case "two inferred arguments" `Quick
+            (test_parse_diagnostic [ "(lemma A B)" ] (Some [ a; b ]));
+          Alcotest.test_case "inferred and unresolved arguments" `Quick
+            (test_parse_diagnostic [ "(lemma A ?X)" ] (Some [ a; x ]));
+          Alcotest.test_case "two unresolved arguments" `Quick
+            (test_parse_diagnostic [ "(lemma ?X ?Y)" ] (Some [ x; y ]));
+          Alcotest.test_case "arguments split across lines" `Quick
+            (test_parse_diagnostic [ "(lemma A\n B)" ] (Some [ a; b ]));
+          Alcotest.test_case "reject a different lemma" `Quick
+            (test_parse_diagnostic [ "(other A B)" ] None);
+          Alcotest.test_case "reject a lemma starting with the lemma name"
+            `Quick
+            (test_parse_diagnostic [ "(lemma_other A B)" ] None);
+          Alcotest.test_case "reject a missing closing parenthesis" `Quick
+            (test_parse_diagnostic [ "(lemma A B" ] None);
+          Alcotest.test_case "reject multiple diagnostics" `Quick
+            (test_parse_diagnostic [ "(lemma A)"; "(lemma B)" ] None);
+        ] );
+      ( "fill holes",
+        [
+          Alcotest.test_case "fill empty implicit holes" `Quick
+            test_fill_implicit_holes_both_empty;
+          Alcotest.test_case "fill implicit holes with empty bindings" `Quick
+            test_fill_implicit_holes_bindings_empty;
+          Alcotest.test_case "fill implicit holes binding first" `Quick
+            test_fill_implicit_holes_one_to_bind_first;
+          Alcotest.test_case "fill implicit holes binding in the middle" `Quick
+            test_fill_implicit_holes_one_to_bind_middle;
+          Alcotest.test_case "fill implicit holes two bindings" `Quick
+            test_fill_implicit_holes_two_bindings;
+        ] );
+      ( "explicit arguments",
+        [
+          Alcotest.test_case "explicit arguments of an empty list" `Quick
+            test_explicit_arguments_empty;
+          Alcotest.test_case "explicit simple arguments" `Quick
+            test_explicit_arguments_simple;
+          Alcotest.test_case "unresolved first argument" `Quick
+            test_explicit_arguments_unresolved_first;
+          Alcotest.test_case "unresolved last argument" `Quick
+            test_explicit_arguments_unresolved_last;
+          Alcotest.test_case "unresolved middle argument" `Quick
+            test_explicit_arguments_unresolved_middle;
+        ] );
+    ]

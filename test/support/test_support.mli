@@ -46,6 +46,7 @@ val document_to_range_representation_pairs :
   Rocq_document.t -> (string * Code_range.t) list
 
 val get_target : string -> (string * Code_range.t) list
+val diagnostic : string -> Lang.Diagnostic.t
 val raw_tacexpr : string -> Ltac_plugin.Tacexpr.raw_tactic_expr
 val point : line:int -> char:int -> Code_point.t
 val range : start:Code_point.t -> end_:Code_point.t -> Code_range.t

@@ -165,6 +165,15 @@ let get_target (uri_str : string) : (string * Code_range.t) list =
   let target_doc = Yojson.Safe.from_file target in
   parse_json_target target_doc
 
+let diagnostic (message : string) : Lang.Diagnostic.t =
+  let origin : Lang.Point.t = { line = 0; character = 0; offset = 0 } in
+  {
+    range = { start = origin; end_ = origin };
+    severity = Lang.Diagnostic.Severity.information;
+    message = Pp.str message;
+    data = None;
+  }
+
 let raw_tacexpr (repr : string) : Ltac_plugin.Tacexpr.raw_tactic_expr =
   Syntax_node.string_to_raw_tactic_expr repr
   |> expect_result_ok
