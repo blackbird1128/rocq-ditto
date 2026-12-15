@@ -68,27 +68,25 @@ let build_ltac_node (apply_prefix : string) (lemma_name : string) :
   Syntax_node.syntax_node_of_string ltac Code_point.dummy
 
 let rec fill_implicit_holes (args : application_argument list)
-    (implicit : Constrexpr.constr_expr list) : application_argument list =
-  match args with
-  | [] -> []
-  | x :: tail_args -> (
-      match x with
-      | Inferred _ -> x :: fill_implicit_holes tail_args implicit
-      | Unresolved _ -> (
-          match implicit with
-          | [] -> x :: fill_implicit_holes tail_args implicit
-          | imp :: tail_imp ->
-              Supplied (Constrexpr_utils.constrexpr_to_string imp)
-              :: fill_implicit_holes tail_args tail_imp)
-      | Supplied _ -> x :: fill_implicit_holes tail_args implicit)
+    (implicit : Constrexpr.constr_expr list) :
+    (application_argument list, Error.t) result =
+  match (args, implicit) with
+  | args, [] -> Ok args
+  | [], _ :: _ -> Error.string_to_or_error "To much bindings provided"
+  | Unresolved _ :: tail_args, imp :: tail_imp ->
+      let* res = fill_implicit_holes tail_args tail_imp in
+      Ok (Supplied (Constrexpr_utils.constrexpr_to_string imp) :: res)
+  | arg :: tail, _ ->
+      let* res = fill_implicit_holes tail implicit in
+      Ok (arg :: res)
 
 let fill_args (args : application_argument list)
     (bindings : Constrexpr.constr_expr Tactypes.bindings) :
-    application_argument list =
+    (application_argument list, Error.t) result =
   match bindings with
-  | NoBindings -> args
+  | NoBindings -> Ok args
   | ImplicitBindings implicit_binds -> fill_implicit_holes args implicit_binds
-  | ExplicitBindings _ -> args
+  | ExplicitBindings _ -> Ok args
 
 let[@tail_mod_cons] rec filled_prefix (args : application_argument list) :
     string list =
@@ -97,8 +95,7 @@ let[@tail_mod_cons] rec filled_prefix (args : application_argument list) :
       value :: filled_prefix tail
   | Unresolved _ :: _ | [] -> []
 
-let make_apply_before (eflag : bool) (i : int)
-    (bindings : Constrexpr.constr_expr Tacexpr.with_bindings_arg list) :
+let make_apply_before (eflag : bool) (i : int) (bindings : binding list) :
     Ltac_plugin.Tacexpr.raw_tactic_expr =
   let bindings_before = List_utils.take i bindings in
   if List.length bindings_before > 0 then
@@ -106,10 +103,8 @@ let make_apply_before (eflag : bool) (i : int)
   else Tacexpr.TacId [] |> CAst.make
 
 let analyse_apply_binding ~(token : Coq.Limits.Token.t)
-    ~(state_before : Coq.State.t) ~(eflag : bool)
-    ~(bindings : Constrexpr.constr_expr Tacexpr.with_bindings_arg list)
-    ~(i : int) (binding : Constrexpr.constr_expr Tacexpr.with_bindings_arg) :
-    (application, Error.t) result =
+    ~(state_before : Coq.State.t) ~(eflag : bool) ~(bindings : binding list)
+    ~(i : int) (binding : binding) : (application, Error.t) result =
   let _clear_flag, (lemma, _lemma_bindings) = binding in
 
   let* lemma_qualid, args =

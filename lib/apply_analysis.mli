@@ -21,12 +21,12 @@ val parse_diagnostic_into_apply_args :
 val fill_implicit_holes :
   application_argument list ->
   Constrexpr.constr_expr list ->
-  application_argument list
+  (application_argument list, Error.t) result
 
 val fill_args :
   application_argument list ->
   Constrexpr.constr_expr Tactypes.bindings ->
-  application_argument list
+  (application_argument list, Error.t) result
 
 val filled_prefix : application_argument list -> string list
 

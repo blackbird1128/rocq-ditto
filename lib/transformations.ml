@@ -1515,7 +1515,7 @@ let make_explicit_apply (qualid : Libnames.qualid) args =
 
 let rewrite_apply_binding ~(token : Coq.Limits.Token.t)
     ~(state_before : Coq.State.t) ~(eflag : bool) ~bindings ~i binding :
-    (Constrexpr.constr_expr Tacexpr.with_bindings_arg, Error.t) result =
+    (Apply_analysis.binding, Error.t) result =
   let clear_flag, (_, lemma_bindings) = binding in
 
   let* { lemma = lemma_qualid; arguments } =
@@ -1523,9 +1523,10 @@ let rewrite_apply_binding ~(token : Coq.Limits.Token.t)
       ~i binding
   in
 
+  let* filled_args = Apply_analysis.fill_args arguments lemma_bindings in
+
   let* explicit_args =
-    Apply_analysis.fill_args arguments lemma_bindings
-    |> Apply_analysis.filled_prefix
+    filled_args |> Apply_analysis.filled_prefix
     |> List_utils.map_result make_argument
   in
 

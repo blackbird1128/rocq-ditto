@@ -15,30 +15,38 @@ let d = Supplied "D"
 let x = Unresolved "X"
 let y = Unresolved "Y"
 
+let arguments_result_testable =
+  Alcotest.(result (list application_argument_testable) error_testable)
+
 let test_fill_implicit_holes_both_empty () =
-  Alcotest.(check (list application_argument_testable))
-    "the result should be empty" []
+  Alcotest.check arguments_result_testable
+    "the result should be empty" (Ok [])
     (fill_implicit_holes [] [])
 
 let test_fill_implicit_holes_bindings_empty () =
-  Alcotest.(check (list application_argument_testable))
-    "the result should be the same as input" [ a; b ]
+  Alcotest.check arguments_result_testable
+    "the result should be the same as input" (Ok [ a; b ])
     (fill_implicit_holes [ a; b ] [])
 
 let test_fill_implicit_holes_one_to_bind_first () =
-  Alcotest.(check (list application_argument_testable))
-    "the result should have (x := c)" [ c; a; y ]
+  Alcotest.check arguments_result_testable
+    "the result should have (x := c)" (Ok [ c; a; y ])
     (fill_implicit_holes [ x; a; y ] [ c_constr ])
 
 let test_fill_implicit_holes_one_to_bind_middle () =
-  Alcotest.(check (list application_argument_testable))
-    "the result should have (x := c)" [ a; c; y ]
+  Alcotest.check arguments_result_testable
+    "the result should have (x := c)" (Ok [ a; c; y ])
     (fill_implicit_holes [ a; x; y ] [ c_constr ])
 
 let test_fill_implicit_holes_two_bindings () =
-  Alcotest.(check (list application_argument_testable))
-    "the result should have (x := c) (y := d)" [ a; c; b; d ]
+  Alcotest.check arguments_result_testable
+    "the result should have (x := c) (y := d)" (Ok [ a; c; b; d ])
     (fill_implicit_holes [ a; x; b; y ] [ c_constr; d_constr ])
+
+let test_excess_bindings args bindings () =
+  fill_implicit_holes args bindings
+  |> expect_error ~context:"more bindings than unresolved arguments"
+  |> ignore
 
 (* TODO: rename filled_prefix *)
 
@@ -106,6 +114,10 @@ let () =
             test_fill_implicit_holes_one_to_bind_middle;
           Alcotest.test_case "fill implicit holes two bindings" `Quick
             test_fill_implicit_holes_two_bindings;
+          Alcotest.test_case "reject a binding when there are no holes" `Quick
+            (test_excess_bindings [ a; b ] [ c_constr ]);
+          Alcotest.test_case "reject a binding left after filling a hole" `Quick
+            (test_excess_bindings [ x ] [ c_constr; d_constr ]);
         ] );
       ( "explicit arguments",
         [
