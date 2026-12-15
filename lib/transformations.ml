@@ -1472,83 +1472,6 @@ let name_identifier_in_intro (doc : Rocq_document.t) (proof : Proof.t) :
     (Transforming_step.t list, Error.t) result =
   rewrite_proof_nodes doc proof ~rewrite:name_identifier_in_intro_in_node
 
-(** filled args contains the value, hole contains the name of the variable*)
-type inferred_argument = Filled of string | Hole of string
-[@@deriving show { with_path = false }]
-
-let parse_diagnostic_into_apply_args (lemma_name : string)
-    (diags : Lang.Diagnostic.t list) : inferred_argument list option =
-  match diags with
-  | [ diag ] -> (
-      let tactic_diagnostic_repr = Pp.string_of_ppcmds diag.message in
-      let args =
-        String_utils.split_prefix ~prefix:("(" ^ lemma_name)
-          tactic_diagnostic_repr
-      in
-      match args with
-      | Some (_prefix, args) ->
-          if String.ends_with ~suffix:")" args then
-            let args_str =
-              String.sub args 0 (String.length args - 1) |> String.trim
-            in
-            let args_split = String_utils.split_words args_str in
-            let args =
-              List.map
-                (fun x ->
-                  match String_utils.split_prefix ~prefix:"?" x with
-                  | Some (_, var_name) -> Hole var_name
-                  | None -> Filled x)
-                args_split
-            in
-            (* Logs.debug (fun m -> m "args : %s" ([%derive.show: args list] args)); *)
-            Some args
-          else None
-      | None -> None)
-  | _ -> None
-
-let build_ltac_node (apply_prefix : string) (lemma_name : string) :
-    (Syntax_node.t, Error.t) result =
-  let ltac =
-    Printf.sprintf
-      "%s;[..| lazymatch goal with\n\
-      \ | |- ?G =>\n\
-      \     let rec go t :=\n\
-      \       first  [ let _ := constr:(t : G) in idtac t\n\
-      \              | let t' := open_constr:(t _) in go t'] in\n\
-      \     go %s\n\
-       end]."
-      apply_prefix lemma_name
-  in
-  Syntax_node.syntax_node_of_string ltac Code_point.dummy
-
-let rec fill_implicit_holes (args : inferred_argument list)
-    (implicit : Constrexpr.constr_expr list) =
-  match args with
-  | [] -> []
-  | x :: tail_args -> (
-      match x with
-      | Filled _ -> x :: fill_implicit_holes tail_args implicit
-      | Hole _ -> (
-          match implicit with
-          | [] -> x :: fill_implicit_holes tail_args implicit
-          | imp :: tail_imp ->
-              Filled (Constrexpr_utils.constrexpr_to_string imp)
-              :: fill_implicit_holes tail_args tail_imp))
-
-let fill_args (args : inferred_argument list)
-    (bindings : Constrexpr.constr_expr Tactypes.bindings) :
-    inferred_argument list =
-  match bindings with
-  | NoBindings -> args
-  | ImplicitBindings implicit_binds -> fill_implicit_holes args implicit_binds
-  | ExplicitBindings _ -> args
-
-let[@tail_mod_cons] rec filled_prefix (args : inferred_argument list) :
-    string list =
-  match args with
-  | Filled value :: tail -> value :: filled_prefix tail
-  | Hole _ :: _ | [] -> []
-
 let make_argument (str_arg : string) :
     ( Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option,
       Error.t )
@@ -1579,14 +1502,6 @@ let proof_contains_explicit_apply_candidate (p : Proof.t) : bool =
       | None -> false)
     (Proof.all_nodes p)
 
-let make_apply_before (eflag : bool) (i : int)
-    (bindings : Constrexpr.constr_expr Tacexpr.with_bindings_arg list) :
-    Ltac_plugin.Tacexpr.raw_tactic_expr =
-  let bindings_before = List_utils.take i bindings in
-  if List.length bindings_before > 0 then
-    Tacexpr.TacAtom (TacApply (true, eflag, bindings_before, [])) |> CAst.make
-  else Tacexpr.TacId [] |> CAst.make
-
 (* let map_apply_with_to_explicit_apply_in_tacexpr (state_before: Coq.State.t) *)
 (*       (tacexpr: Ltac_plugin.Tacexpr.raw_tactic_expr) : *)
 (*       Ltac_plugin.Tacexpr.raw_tactic_expr = *)
@@ -1601,42 +1516,16 @@ let make_explicit_apply (qualid : Libnames.qualid) args =
 let rewrite_apply_binding ~(token : Coq.Limits.Token.t)
     ~(state_before : Coq.State.t) ~(eflag : bool) ~bindings ~i binding :
     (Constrexpr.constr_expr Tacexpr.with_bindings_arg, Error.t) result =
-  let clear_flag, (lemma, lemma_bindings) = binding in
+  let clear_flag, (_, lemma_bindings) = binding in
 
-  let* lemma_qualid, args =
-    Constrexpr_utils.decompose_application lemma
-    |> Option_utils.to_result
-         ~none:(Error.string_to_or_error "Unsupported application expression")
-  in
-
-  let apply_before_tacexpr = make_apply_before eflag i bindings in
-
-  let apply_before_str = Ltac.string_of_raw_tactic apply_before_tacexpr in
-
-  let args_str = List.map Constrexpr_utils.constrexpr_to_string args in
-
-  let lemma_name_str = Libnames.string_of_qualid lemma_qualid in
-  let lemma_with_args_str =
-    "(" ^ lemma_name_str ^ " " ^ String.concat " " args_str ^ ")"
-  in
-
-  let* ltac_node = build_ltac_node apply_before_str lemma_with_args_str in
-
-  let* _, diags =
-    Runner.run_node_with_diagnostics token state_before ltac_node
-    |> Result.map_error fst
-  in
-
-  let* inferred_args =
-    parse_diagnostic_into_apply_args lemma_name_str diags
-    |> Option_utils.to_result
-         ~none:
-           (Error.string_to_or_error "Could not infer application arguments")
+  let* { lemma = lemma_qualid; arguments } =
+    Apply_analysis.analyse_apply_binding ~token ~state_before ~eflag ~bindings
+      ~i binding
   in
 
   let* explicit_args =
-    fill_args inferred_args lemma_bindings
-    |> filled_prefix
+    Apply_analysis.fill_args arguments lemma_bindings
+    |> Apply_analysis.filled_prefix
     |> List_utils.map_result make_argument
   in
 

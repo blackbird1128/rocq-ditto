@@ -1,0 +1,40 @@
+open Ltac_plugin
+
+type application_argument =
+  | Inferred of string
+  | Supplied of string
+  | Unresolved of string
+
+type application = {
+  lemma : Libnames.qualid;
+  arguments : application_argument list;
+}
+
+type binding = Constrexpr.constr_expr Tacexpr.with_bindings_arg
+
+val pp_application_argument : Format.formatter -> application_argument -> unit
+val application_argument_to_string : application_argument -> string
+
+val parse_diagnostic_into_apply_args :
+  string -> Lang.Diagnostic.t list -> application_argument list option
+
+val fill_implicit_holes :
+  application_argument list ->
+  Constrexpr.constr_expr list ->
+  application_argument list
+
+val fill_args :
+  application_argument list ->
+  Constrexpr.constr_expr Tactypes.bindings ->
+  application_argument list
+
+val filled_prefix : application_argument list -> string list
+
+val analyse_apply_binding :
+  token:Coq.Limits.Token.t ->
+  state_before:Coq.State.t ->
+  eflag:bool ->
+  bindings:binding list ->
+  i:int ->
+  binding ->
+  (application, Error.t) result

@@ -85,7 +85,6 @@ let generate_data_file ~io ~token:_ ~(doc : Doc.t) =
       "conga_cop_inangle_per2__inangle";
       "PythRel_exists";
       "t22_9__obtuse";
-      "three_hypotheses_aux";
       "t22_14__aah";
       "t22_17__aah";
       "nbet_sams_suma__acute";
