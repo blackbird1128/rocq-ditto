@@ -1479,34 +1479,56 @@ let is_explicit_apply_candidate (tacexpr : Ltac_plugin.Tacexpr.raw_tactic_expr)
   | Tacexpr.TacAtom (TacApply (true, _, _, [])) -> true
   | _ -> false
 
-let proof_contains_explicit_apply_candidate (p : Proof.t) : bool =
+let is_apply_with_candidate (tacexpr : Ltac_plugin.Tacexpr.raw_tactic_expr) :
+    bool =
+  let open Ltac_plugin in
+  match tacexpr.v with
+  | Tacexpr.TacAtom (TacApply (true, _, bindings, [])) ->
+      List.exists
+        (fun (_, (_, bind)) ->
+          match bind with
+          | Tactypes.NoBindings -> false
+          | Tactypes.ImplicitBindings _ -> true
+          | Tactypes.ExplicitBindings _ -> false)
+        bindings
+  | _ -> false
+
+type apply_strategy = {
+  is_candidate : Tacexpr.raw_tactic_expr -> bool;
+  reconstructs_arguments :
+    Apply_analysis.application_argument list ->
+    ( (Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option) list,
+      Error.t )
+    result;
+}
+
+let explicit_apply_strategy =
+  {
+    is_candidate = is_explicit_apply_candidate;
+    reconstructs_arguments = Apply_analysis.explicit_arguments;
+  }
+
+let eliminate_apply_with_strategy =
+  {
+    is_candidate = is_apply_with_candidate;
+    reconstructs_arguments = Apply_analysis.supplied_arguments;
+  }
+
+let proof_contains_candidate (is_candidate : Tacexpr.raw_tactic_expr -> bool)
+    (p : Proof.t) =
   List.exists
     (fun node ->
       match Syntax_node.get_raw_tactic_expr node with
       | Some expr ->
           Tacexpr_map.tacexpr_fold
-            (fun found subexpr -> found || is_explicit_apply_candidate subexpr)
+            (fun found subexpr -> found || is_candidate subexpr)
             false expr
       | None -> false)
     (Proof.all_nodes p)
 
-(* let map_apply_with_to_explicit_apply_in_tacexpr (state_before: Coq.State.t) *)
-(*       (tacexpr: Ltac_plugin.Tacexpr.raw_tactic_expr) : *)
-(*       Ltac_plugin.Tacexpr.raw_tactic_expr = *)
-(*   let open Ltac_plugin in *)
-(*   let token = Coq.Limits.Token.create () in  *)
-
-let make_explicit_apply (qualid : Libnames.qualid)
-    (args :
-      (Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option) list) =
-  let apply_cref = Constrexpr.CRef (qualid, None) |> CAst.make in
-  match args with
-  | [] -> apply_cref
-  | _ -> Constrexpr.CApp (apply_cref, args) |> CAst.make
-
-let rewrite_apply_binding ~(token : Coq.Limits.Token.t)
-    ~(state_before : Coq.State.t) ~(eflag : bool) ~bindings ~(i : int)
-    (binding : Apply_analysis.binding) :
+let rewrite_apply_binding (strategy : apply_strategy)
+    ~(token : Coq.Limits.Token.t) ~(state_before : Coq.State.t) ~(eflag : bool)
+    ~bindings ~(i : int) (binding : Apply_analysis.binding) :
     (Apply_analysis.binding, Error.t) result =
   let clear_flag, (_, lemma_bindings) = binding in
 
@@ -1518,16 +1540,17 @@ let rewrite_apply_binding ~(token : Coq.Limits.Token.t)
 
   let* filled_args = Apply_analysis.fill_args arguments lemma_bindings in
 
-  let* explicit_args = filled_args |> Apply_analysis.explicit_arguments in
+  let* explicit_args = filled_args |> strategy.reconstructs_arguments in
 
-  let application = make_explicit_apply lemma_qualid explicit_args in
+  let application =
+    Apply_analysis.make_apply_constrexpr lemma_qualid explicit_args
+  in
 
   Ok (clear_flag, (application, Tactypes.NoBindings))
 
-(** map apply to explicit apply *)
-let map_apply_to_explicit_apply_in_tacexpr (state_before : Coq.State.t)
-    (tacexpr : Ltac_plugin.Tacexpr.raw_tactic_expr) :
-    Ltac_plugin.Tacexpr.raw_tactic_expr =
+let map_apply_in_tacexpr (strategy : apply_strategy)
+    (state_before : Coq.State.t) (tacexpr : Ltac_plugin.Tacexpr.raw_tactic_expr)
+    : Ltac_plugin.Tacexpr.raw_tactic_expr =
   let open Ltac_plugin in
   let token = Coq.Limits.Token.create () in
 
@@ -1536,8 +1559,8 @@ let map_apply_to_explicit_apply_in_tacexpr (state_before : Coq.State.t)
       let new_bindings =
         List.mapi
           (fun i binding ->
-            rewrite_apply_binding ~token ~state_before ~eflag ~bindings ~i
-              binding
+            rewrite_apply_binding strategy ~token ~state_before ~eflag ~bindings
+              ~i binding
             |> Result.value ~default:binding)
           bindings
       in
@@ -1545,9 +1568,9 @@ let map_apply_to_explicit_apply_in_tacexpr (state_before : Coq.State.t)
       |> CAst.make ?loc:tacexpr.loc
   | _ -> tacexpr
 
-let explicit_apply_in_node (token : Coq.Limits.Token.t)
-    (state_before : Coq.State.t) (node : Syntax_node.t) :
-    (Syntax_node.t, Error.t) result =
+let rewrite_apply_in_node (strategy : apply_strategy)
+    (token : Coq.Limits.Token.t) (state_before : Coq.State.t)
+    (node : Syntax_node.t) : (Syntax_node.t, Error.t) result =
   match Syntax_node.get_raw_tactic_expr node with
   | None -> Ok node
   | Some tacexpr ->
@@ -1555,8 +1578,8 @@ let explicit_apply_in_node (token : Coq.Limits.Token.t)
       let selector = Option.map Goal_select_view.to_goal_select selector_view in
       let* new_tacexpr =
         Tacexpr_map.tacexpr_map_with_state_before token ?selector
-          ~is_candidate:is_explicit_apply_candidate state_before tacexpr
-          map_apply_to_explicit_apply_in_tacexpr
+          ~is_candidate:strategy.is_candidate state_before tacexpr
+          (map_apply_in_tacexpr strategy)
       in
       if new_tacexpr = tacexpr then Ok node
       else
@@ -1564,11 +1587,19 @@ let explicit_apply_in_node (token : Coq.Limits.Token.t)
           (Syntax_node.raw_tactic_expr_to_syntax_node new_tacexpr
              ?selector:selector_view node.range.start)
 
+let transform_apply (strategy : apply_strategy) (doc : Rocq_document.t)
+    (proof : Proof.t) : (Transforming_step.t list, Error.t) result =
+  if proof_contains_candidate strategy.is_candidate proof then
+    rewrite_proof_nodes doc proof ~rewrite:(rewrite_apply_in_node strategy)
+  else Ok []
+
 let explicit_apply (doc : Rocq_document.t) (proof : Proof.t) :
     (Transforming_step.t list, Error.t) result =
-  if proof_contains_explicit_apply_candidate proof then
-    rewrite_proof_nodes doc proof ~rewrite:explicit_apply_in_node
-  else Ok []
+  transform_apply explicit_apply_strategy doc proof
+
+let eliminate_apply_with (doc : Rocq_document.t) (proof : Proof.t) :
+    (Transforming_step.t list, Error.t) result =
+  transform_apply eliminate_apply_with_strategy doc proof
 
 let apply_doc_transformation
     (transformation :

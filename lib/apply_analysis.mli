@@ -40,6 +40,17 @@ val explicit_arguments :
     Error.t )
   result
 
+val supplied_arguments :
+  application_argument list ->
+  ( (Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option) list,
+    Error.t )
+  result
+
+val make_apply_constrexpr :
+  Libnames.qualid ->
+  (Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option) list ->
+  Constrexpr.constr_expr
+
 val analyse_apply_binding :
   token:Coq.Limits.Token.t ->
   state_before:Coq.State.t ->

@@ -88,7 +88,11 @@ let fill_args (args : application_argument list)
   | ImplicitBindings implicit_binds -> fill_implicit_holes args implicit_binds
   | ExplicitBindings _ -> Ok args
 
-let[@tail_mod_cons] make_argument (str_arg : string) :
+let make_hole () :
+    Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option =
+  (Constrexpr.CHole None |> CAst.make, None)
+
+let make_argument (str_arg : string) :
     ( Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option,
       Error.t )
     result =
@@ -100,7 +104,7 @@ let[@tail_mod_cons] make_argument (str_arg : string) :
 
   Ok (Constrexpr.CRef (qualid, None) |> CAst.make, None)
 
-let[@tail_mod_cons] rec explicit_arguments (args : application_argument list) :
+let rec explicit_arguments (args : application_argument list) :
     ( (Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option) list,
       Error.t )
     result =
@@ -115,12 +119,40 @@ let[@tail_mod_cons] rec explicit_arguments (args : application_argument list) :
       Ok (arg :: tail_res)
   | Unresolved _ :: _ | [] -> Ok []
 
+let rec drop_trailing_unsupplied = function
+  | (Inferred _ | Unresolved _) :: rest -> drop_trailing_unsupplied rest
+  | args -> args
+
+let required_arguments args =
+  args |> List.rev |> drop_trailing_unsupplied |> List.rev
+
+let supplied_arguments (args : application_argument list) :
+    ( (Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option) list,
+      Error.t )
+    result =
+  let convert = function
+    | Supplied expr -> Ok (expr, None)
+    | Inferred _ -> Ok (make_hole ())
+    | Unresolved _ ->
+        Error.string_to_or_error "Unresolved premise before supplied argument"
+  in
+  required_arguments args |> List_utils.map_result convert
+
 let make_apply_before (eflag : bool) (bindings_before : binding list) :
     Ltac_plugin.Tacexpr.raw_tactic_expr =
   match bindings_before with
   | [] -> Tacexpr.TacId [] |> CAst.make
   | _ ->
       Tacexpr.TacAtom (TacApply (true, eflag, bindings_before, [])) |> CAst.make
+
+let make_apply_constrexpr (qualid : Libnames.qualid)
+    (args :
+      (Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option) list) :
+    Constrexpr.constr_expr =
+  let apply_cref = Constrexpr.CRef (qualid, None) |> CAst.make in
+  match args with
+  | [] -> apply_cref
+  | _ -> Constrexpr.CApp (apply_cref, args) |> CAst.make
 
 let analyse_apply_binding ~(token : Coq.Limits.Token.t)
     ~(state_before : Coq.State.t) ~(eflag : bool)
