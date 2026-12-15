@@ -23,6 +23,7 @@ type transformation_kind =
   | ReplaceInductionWithDestruct
   | ExplicitIdentInIntro
   | ExplicitApply
+  | EliminateApplyWith
   | AddProofNodeIfMissing
   | AddProofNodeIfMissingDoc
   | RemoveProofWith

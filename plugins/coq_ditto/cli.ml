@@ -138,6 +138,8 @@ let transformation_help_fun (kind : Plugin_configuration.transformation_kind) :
         "Replace calls to `intro` with `intro X` where X is the identifier \
          introduced"
     | ExplicitApply -> "Experimental: Explicit the parameters of an apply call"
+    | EliminateApplyWith ->
+        "Experimental: eliminate apply _ with _ using explicit parameters"
     | AddProofNodeIfMissing ->
         "Add Proof. before the steps of a proof if missing"
     | AddProofNodeIfMissingDoc ->

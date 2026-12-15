@@ -122,13 +122,22 @@ let tests =
     test "ex_explicit_apply_in_assert.v"
       "test explicit apply inside an assert by"
       (test_proof_transformation Transformations.explicit_apply);
-    test "ex_explicit_apply_with_simple.v" "test explicit simple apply with "
+    test "ex_explicit_apply_with_simple.v" "test explicit simple apply with"
       (test_proof_transformation Transformations.explicit_apply);
     test "ex_explicit_apply_partial.v" "test explicit apply with partial args"
       (test_proof_transformation Transformations.explicit_apply);
     test "ex_explicit_apply_comma1.v"
       "test explicit apply with multiple lemmas supplied"
       (test_proof_transformation Transformations.explicit_apply);
+    test "ex_eliminate_apply_with_simple.v"
+      "test eliminating apply with in a simple case"
+      (test_proof_transformation Transformations.eliminate_apply_with);
+    test "ex_eliminate_apply_with_two_with.v"
+      "test eliminating apply with with two parameters"
+      (test_proof_transformation Transformations.eliminate_apply_with);
+    test "ex_eliminate_apply_with_partial.v"
+      "test eliminating apply with and keeping partial arguments"
+      (test_proof_transformation Transformations.eliminate_apply_with);
     test "ex_induction_to_destruct_simple.v"
       "test a simple replacement of induction by destruct"
       (test_proof_transformation

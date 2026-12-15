@@ -127,6 +127,7 @@ let transformation_kind_to_scoped_function (kind : transformation_kind) :
   | FlattenGoalSelectors -> ProofScope Transformations.flatten_goal_selectors
   | ExplicitIdentInIntro -> ProofScope Transformations.name_identifier_in_intro
   | ExplicitApply -> ProofScope Transformations.explicit_apply
+  | EliminateApplyWith -> ProofScope Transformations.eliminate_apply_with
   | ReplaceInductionWithDestruct ->
       ProofScope Transformations.replace_induction_by_destruct_when_possible
   | AddProofNodeIfMissing ->
