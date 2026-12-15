@@ -100,18 +100,18 @@ let[@tail_mod_cons] make_argument (str_arg : string) :
 
   Ok (Constrexpr.CRef (qualid, None) |> CAst.make, None)
 
-let[@tail_mod_cons] rec filled_prefix (args : application_argument list) :
+let[@tail_mod_cons] rec explicit_arguments (args : application_argument list) :
     ( (Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option) list,
       Error.t )
     result =
   match args with
   | Inferred value :: tail ->
       let* arg = make_argument value in
-      let* tail_res = filled_prefix tail in
+      let* tail_res = explicit_arguments tail in
       Ok (arg :: tail_res)
   | Supplied value :: tail ->
       let arg = (value, None) in
-      let* tail_res = filled_prefix tail in
+      let* tail_res = explicit_arguments tail in
       Ok (arg :: tail_res)
   | Unresolved _ :: _ | [] -> Ok []
 

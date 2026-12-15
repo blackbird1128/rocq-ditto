@@ -1518,7 +1518,7 @@ let rewrite_apply_binding ~(token : Coq.Limits.Token.t)
 
   let* filled_args = Apply_analysis.fill_args arguments lemma_bindings in
 
-  let* explicit_args = filled_args |> Apply_analysis.filled_prefix in
+  let* explicit_args = filled_args |> Apply_analysis.explicit_arguments in
 
   let application = make_explicit_apply lemma_qualid explicit_args in
 

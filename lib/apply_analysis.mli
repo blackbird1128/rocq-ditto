@@ -34,7 +34,7 @@ val make_argument :
     Error.t )
   result
 
-val filled_prefix :
+val explicit_arguments :
   application_argument list ->
   ( (Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option) list,
     Error.t )

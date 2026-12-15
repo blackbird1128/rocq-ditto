@@ -9,7 +9,8 @@ let application_argument_testable =
 let explicit_argument_testable =
   Alcotest.testable
     (fun fmt (expr, explicitation) ->
-      Format.fprintf fmt "(%s, %a)" (constrexpr_to_string expr)
+      Format.fprintf fmt "(%s, %a)"
+        (constrexpr_to_string expr)
         (Format.pp_print_option (fun fmt explicit ->
              Sexplib.Sexp.pp_hum fmt
                (Serlib.Ser_constrexpr.sexp_of_explicitation explicit.CAst.v)))
@@ -61,34 +62,34 @@ let test_excess_bindings args bindings () =
   |> expect_error ~context:"more bindings than unresolved arguments"
   |> ignore
 
-(* TODO: rename filled_prefix *)
+(* TODO: rename explicit_arguments *)
 
 let test_explicit_arguments_empty () =
   Alcotest.(check (result (list explicit_argument_testable) error_testable))
-    "the result should be empty" (Ok []) (filled_prefix [])
+    "the result should be empty" (Ok []) (explicit_arguments [])
 
 let test_explicit_arguments_simple () =
   Alcotest.(check (result (list explicit_argument_testable) error_testable))
     "both arguments should be explicit"
     (Ok [ (make_ref "A", None); (make_ref "B", None) ])
-    (filled_prefix [ a; b ])
+    (explicit_arguments [ a; b ])
 
 let test_explicit_arguments_unresolved_first () =
   Alcotest.(check (result (list explicit_argument_testable) error_testable))
     "an unresolved first argument leaves an empty prefix" (Ok [])
-    (filled_prefix [ x; a ])
+    (explicit_arguments [ x; a ])
 
 let test_explicit_arguments_unresolved_last () =
   Alcotest.(check (result (list explicit_argument_testable) error_testable))
     "the prefix includes both inferred and supplied arguments"
     (Ok [ (make_ref "A", None); (c_constr, None) ])
-    (filled_prefix [ a; c; x ])
+    (explicit_arguments [ a; c; x ])
 
 let test_explicit_arguments_unresolved_middle () =
   Alcotest.(check (result (list explicit_argument_testable) error_testable))
     "the prefix stops at the first unresolved argument"
     (Ok [ (make_ref "A", None) ])
-    (filled_prefix [ a; x; b ])
+    (explicit_arguments [ a; x; b ])
 
 let test_parse_diagnostic messages expected () =
   Alcotest.(check (option (list application_argument_testable)))
