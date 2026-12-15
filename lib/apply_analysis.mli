@@ -2,7 +2,7 @@ open Ltac_plugin
 
 type application_argument =
   | Inferred of string
-  | Supplied of string
+  | Supplied of Constrexpr.constr_expr
   | Unresolved of string
 
 type application = {
@@ -28,13 +28,22 @@ val fill_args :
   Constrexpr.constr_expr Tactypes.bindings ->
   (application_argument list, Error.t) result
 
-val filled_prefix : application_argument list -> string list
+val make_argument :
+  string ->
+  ( Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option,
+    Error.t )
+  result
+
+val filled_prefix :
+  application_argument list ->
+  ( (Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option) list,
+    Error.t )
+  result
 
 val analyse_apply_binding :
   token:Coq.Limits.Token.t ->
   state_before:Coq.State.t ->
   eflag:bool ->
-  bindings:binding list ->
-  i:int ->
+  previous_bindings:binding list ->
   binding ->
   (application, Error.t) result

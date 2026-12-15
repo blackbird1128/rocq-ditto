@@ -6,12 +6,24 @@ open Apply_analysis
 let application_argument_testable =
   Alcotest.testable pp_application_argument ( = )
 
+let explicit_argument_testable =
+  Alcotest.testable
+    (fun fmt (expr, explicitation) ->
+      Format.fprintf fmt "(%s, %a)" (constrexpr_to_string expr)
+        (Format.pp_print_option (fun fmt explicit ->
+             Sexplib.Sexp.pp_hum fmt
+               (Serlib.Ser_constrexpr.sexp_of_explicitation explicit.CAst.v)))
+        explicitation)
+    (fun (expr1, explicit1) (expr2, explicit2) ->
+      Constrexpr_ops.constr_expr_eq expr1 expr2
+      && Option.equal (fun x y -> x.CAst.v = y.CAst.v) explicit1 explicit2)
+
 let c_constr = make_ref "C"
 let d_constr = make_ref "D"
 let a = Inferred "A"
 let b = Inferred "B"
-let c = Supplied "C"
-let d = Supplied "D"
+let c = Supplied (make_ref "C")
+let d = Supplied (make_ref "D")
 let x = Unresolved "X"
 let y = Unresolved "Y"
 
@@ -19,28 +31,29 @@ let arguments_result_testable =
   Alcotest.(result (list application_argument_testable) error_testable)
 
 let test_fill_implicit_holes_both_empty () =
-  Alcotest.check arguments_result_testable
-    "the result should be empty" (Ok [])
+  Alcotest.check arguments_result_testable "the result should be empty" (Ok [])
     (fill_implicit_holes [] [])
 
 let test_fill_implicit_holes_bindings_empty () =
   Alcotest.check arguments_result_testable
-    "the result should be the same as input" (Ok [ a; b ])
+    "the result should be the same as input"
+    (Ok [ a; b ])
     (fill_implicit_holes [ a; b ] [])
 
 let test_fill_implicit_holes_one_to_bind_first () =
-  Alcotest.check arguments_result_testable
-    "the result should have (x := c)" (Ok [ c; a; y ])
+  Alcotest.check arguments_result_testable "the result should have (x := c)"
+    (Ok [ c; a; y ])
     (fill_implicit_holes [ x; a; y ] [ c_constr ])
 
 let test_fill_implicit_holes_one_to_bind_middle () =
-  Alcotest.check arguments_result_testable
-    "the result should have (x := c)" (Ok [ a; c; y ])
+  Alcotest.check arguments_result_testable "the result should have (x := c)"
+    (Ok [ a; c; y ])
     (fill_implicit_holes [ a; x; y ] [ c_constr ])
 
 let test_fill_implicit_holes_two_bindings () =
   Alcotest.check arguments_result_testable
-    "the result should have (x := c) (y := d)" (Ok [ a; c; b; d ])
+    "the result should have (x := c) (y := d)"
+    (Ok [ a; c; b; d ])
     (fill_implicit_holes [ a; x; b; y ] [ c_constr; d_constr ])
 
 let test_excess_bindings args bindings () =
@@ -51,27 +64,30 @@ let test_excess_bindings args bindings () =
 (* TODO: rename filled_prefix *)
 
 let test_explicit_arguments_empty () =
-  Alcotest.(check (list string))
-    "the result should be empty" [] (filled_prefix [])
+  Alcotest.(check (result (list explicit_argument_testable) error_testable))
+    "the result should be empty" (Ok []) (filled_prefix [])
 
 let test_explicit_arguments_simple () =
-  Alcotest.(check (list string))
-    "both arguments should be explicit" [ "A"; "B" ]
+  Alcotest.(check (result (list explicit_argument_testable) error_testable))
+    "both arguments should be explicit"
+    (Ok [ (make_ref "A", None); (make_ref "B", None) ])
     (filled_prefix [ a; b ])
 
 let test_explicit_arguments_unresolved_first () =
-  Alcotest.(check (list string))
-    "an unresolved first argument leaves an empty prefix" []
+  Alcotest.(check (result (list explicit_argument_testable) error_testable))
+    "an unresolved first argument leaves an empty prefix" (Ok [])
     (filled_prefix [ x; a ])
 
 let test_explicit_arguments_unresolved_last () =
-  Alcotest.(check (list string))
-    "the prefix includes both inferred and supplied arguments" [ "A"; "C" ]
+  Alcotest.(check (result (list explicit_argument_testable) error_testable))
+    "the prefix includes both inferred and supplied arguments"
+    (Ok [ (make_ref "A", None); (c_constr, None) ])
     (filled_prefix [ a; c; x ])
 
 let test_explicit_arguments_unresolved_middle () =
-  Alcotest.(check (list string))
-    "the prefix stops at the first unresolved argument" [ "A" ]
+  Alcotest.(check (result (list explicit_argument_testable) error_testable))
+    "the prefix stops at the first unresolved argument"
+    (Ok [ (make_ref "A", None) ])
     (filled_prefix [ a; x; b ])
 
 let test_parse_diagnostic messages expected () =

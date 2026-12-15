@@ -1472,18 +1472,6 @@ let name_identifier_in_intro (doc : Rocq_document.t) (proof : Proof.t) :
     (Transforming_step.t list, Error.t) result =
   rewrite_proof_nodes doc proof ~rewrite:name_identifier_in_intro_in_node
 
-let make_argument (str_arg : string) :
-    ( Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option,
-      Error.t )
-    result =
-  let* qualid =
-    try Ok (Libnames.qualid_of_string str_arg)
-    with _ ->
-      Error.format_to_or_error "Invalid qualified identifier %S" str_arg
-  in
-
-  Ok (Constrexpr.CRef (qualid, None) |> CAst.make, None)
-
 let is_explicit_apply_candidate (tacexpr : Ltac_plugin.Tacexpr.raw_tactic_expr)
     : bool =
   let open Ltac_plugin in
@@ -1508,27 +1496,29 @@ let proof_contains_explicit_apply_candidate (p : Proof.t) : bool =
 (*   let open Ltac_plugin in *)
 (*   let token = Coq.Limits.Token.create () in  *)
 
-let make_explicit_apply (qualid : Libnames.qualid) args =
+let make_explicit_apply (qualid : Libnames.qualid)
+    (args :
+      (Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option) list) =
   let apply_cref = Constrexpr.CRef (qualid, None) |> CAst.make in
-  if List.length args > 0 then Constrexpr.CApp (apply_cref, args) |> CAst.make
-  else apply_cref
+  match args with
+  | [] -> apply_cref
+  | _ -> Constrexpr.CApp (apply_cref, args) |> CAst.make
 
 let rewrite_apply_binding ~(token : Coq.Limits.Token.t)
-    ~(state_before : Coq.State.t) ~(eflag : bool) ~bindings ~i binding :
+    ~(state_before : Coq.State.t) ~(eflag : bool) ~bindings ~(i : int)
+    (binding : Apply_analysis.binding) :
     (Apply_analysis.binding, Error.t) result =
   let clear_flag, (_, lemma_bindings) = binding in
 
+  let previous_bindings = List_utils.take i bindings in
   let* { lemma = lemma_qualid; arguments } =
-    Apply_analysis.analyse_apply_binding ~token ~state_before ~eflag ~bindings
-      ~i binding
+    Apply_analysis.analyse_apply_binding ~token ~state_before ~eflag
+      ~previous_bindings binding
   in
 
   let* filled_args = Apply_analysis.fill_args arguments lemma_bindings in
 
-  let* explicit_args =
-    filled_args |> Apply_analysis.filled_prefix
-    |> List_utils.map_result make_argument
-  in
+  let* explicit_args = filled_args |> Apply_analysis.filled_prefix in
 
   let application = make_explicit_apply lemma_qualid explicit_args in
 

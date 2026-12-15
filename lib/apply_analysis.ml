@@ -2,18 +2,18 @@ open Ltac_plugin
 
 let ( let* ) = Result.bind
 
-(** Inferred contains the variable name, Supplied contains the value, hole
-    contains the name of the variable*)
 type application_argument =
   | Inferred of string
-  | Supplied of string
+  | Supplied of Constrexpr.constr_expr
   | Unresolved of string
 
 let pp_application_argument (fmt : Format.formatter) (x : application_argument)
     : unit =
   match x with
   | Inferred varname -> Format.fprintf fmt "Inferred (%S)" varname
-  | Supplied varvalue -> Format.fprintf fmt "Supplied (%S)" varvalue
+  | Supplied varvalue ->
+      Format.fprintf fmt "Supplied (%S)"
+        (Constrexpr_utils.constrexpr_to_string varvalue)
   | Unresolved varname -> Format.fprintf fmt "Unresolved (%S)" varname
 
 let application_argument_to_string (x : application_argument) : string =
@@ -75,7 +75,7 @@ let rec fill_implicit_holes (args : application_argument list)
   | [], _ :: _ -> Error.string_to_or_error "To much bindings provided"
   | Unresolved _ :: tail_args, imp :: tail_imp ->
       let* res = fill_implicit_holes tail_args tail_imp in
-      Ok (Supplied (Constrexpr_utils.constrexpr_to_string imp) :: res)
+      Ok (Supplied imp :: res)
   | arg :: tail, _ ->
       let* res = fill_implicit_holes tail implicit in
       Ok (arg :: res)
@@ -88,23 +88,44 @@ let fill_args (args : application_argument list)
   | ImplicitBindings implicit_binds -> fill_implicit_holes args implicit_binds
   | ExplicitBindings _ -> Ok args
 
-let[@tail_mod_cons] rec filled_prefix (args : application_argument list) :
-    string list =
-  match args with
-  | Inferred value :: tail | Supplied value :: tail ->
-      value :: filled_prefix tail
-  | Unresolved _ :: _ | [] -> []
+let[@tail_mod_cons] make_argument (str_arg : string) :
+    ( Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option,
+      Error.t )
+    result =
+  let* qualid =
+    try Ok (Libnames.qualid_of_string str_arg)
+    with _ ->
+      Error.format_to_or_error "Invalid qualified identifier %S" str_arg
+  in
 
-let make_apply_before (eflag : bool) (i : int) (bindings : binding list) :
+  Ok (Constrexpr.CRef (qualid, None) |> CAst.make, None)
+
+let[@tail_mod_cons] rec filled_prefix (args : application_argument list) :
+    ( (Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option) list,
+      Error.t )
+    result =
+  match args with
+  | Inferred value :: tail ->
+      let* arg = make_argument value in
+      let* tail_res = filled_prefix tail in
+      Ok (arg :: tail_res)
+  | Supplied value :: tail ->
+      let arg = (value, None) in
+      let* tail_res = filled_prefix tail in
+      Ok (arg :: tail_res)
+  | Unresolved _ :: _ | [] -> Ok []
+
+let make_apply_before (eflag : bool) (bindings_before : binding list) :
     Ltac_plugin.Tacexpr.raw_tactic_expr =
-  let bindings_before = List_utils.take i bindings in
-  if List.length bindings_before > 0 then
-    Tacexpr.TacAtom (TacApply (true, eflag, bindings_before, [])) |> CAst.make
-  else Tacexpr.TacId [] |> CAst.make
+  match bindings_before with
+  | [] -> Tacexpr.TacId [] |> CAst.make
+  | _ ->
+      Tacexpr.TacAtom (TacApply (true, eflag, bindings_before, [])) |> CAst.make
 
 let analyse_apply_binding ~(token : Coq.Limits.Token.t)
-    ~(state_before : Coq.State.t) ~(eflag : bool) ~(bindings : binding list)
-    ~(i : int) (binding : binding) : (application, Error.t) result =
+    ~(state_before : Coq.State.t) ~(eflag : bool)
+    ~(previous_bindings : binding list) (binding : binding) :
+    (application, Error.t) result =
   let _clear_flag, (lemma, _lemma_bindings) = binding in
 
   let* lemma_qualid, args =
@@ -113,7 +134,7 @@ let analyse_apply_binding ~(token : Coq.Limits.Token.t)
          ~none:(Error.string_to_or_error "Unsupported application expression")
   in
 
-  let apply_before_tacexpr = make_apply_before eflag i bindings in
+  let apply_before_tacexpr = make_apply_before eflag previous_bindings in
 
   let apply_before_str = Ltac.string_of_raw_tactic apply_before_tacexpr in
 
