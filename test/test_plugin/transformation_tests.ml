@@ -138,6 +138,11 @@ let tests =
     test "ex_eliminate_apply_with_partial.v"
       "test eliminating apply with and keeping partial arguments"
       (test_proof_transformation Transformations.eliminate_apply_with);
+    test "ex_eliminate_apply_with_term.v"
+      "test eliminating apply with supplying terms"
+      (test_proof_transformation Transformations.eliminate_apply_with);
+    test "ex_eliminate_apply_with_named.v" "test eliminating a named apply with"
+      (test_proof_transformation Transformations.eliminate_apply_with);
     test "ex_induction_to_destruct_simple.v"
       "test a simple replacement of induction by destruct"
       (test_proof_transformation
