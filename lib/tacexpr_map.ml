@@ -557,6 +557,7 @@ let is_transparent_for_schedule (e : Tacexpr.raw_tactic_expr) : bool =
   | Tacexpr.TacThens _ -> true
   | Tacexpr.TacThens3parts _ -> true
   | Tacexpr.TacAtom (TacAssert _) -> true
+  | Tacexpr.TacTry _ -> true
   | _ -> false
 
 type hit =
@@ -594,6 +595,13 @@ let rec prefix_until_assert ~(hit : hit)
                       (assert_without_by, [| prefix |], mk_idtac (), [||])))
           | None -> None)
       | _ -> None (* there is no by _ expr to explore *))
+  | _ -> None
+
+and prefix_until_tac_try ~(hit : hit)
+    ~(eq : Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr -> bool)
+    ~(target : Tacexpr.raw_tactic_expr) (e : Tacexpr.raw_tactic_expr) =
+  match e.v with
+  | Tacexpr.TacTry t -> prefix_until ~hit ~eq ~target t
   | _ -> None
 
 and prefix_until_tac_then ~(hit : hit)
@@ -705,6 +713,7 @@ and prefix_until ~(hit : hit)
     | Tacexpr.TacThens _ -> prefix_until_tac_thens ~hit ~eq ~target e
     | Tacexpr.TacThens3parts _ ->
         prefix_until_tac_thens3_parts ~hit ~eq ~target e
+    | Tacexpr.TacTry _ -> prefix_until_tac_try ~hit ~eq ~target e
     | _ -> None
 
 let prefix_before ~eq ~target e = prefix_until ~hit:Before ~eq ~target e
