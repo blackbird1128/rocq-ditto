@@ -558,6 +558,7 @@ let is_transparent_for_schedule (e : Tacexpr.raw_tactic_expr) : bool =
   | Tacexpr.TacThens3parts _ -> true
   | Tacexpr.TacAtom (TacAssert _) -> true
   | Tacexpr.TacTry _ -> true
+  | Tacexpr.TacSolve _ -> true
   | _ -> false
 
 type hit =
@@ -581,7 +582,7 @@ let rec prefix_until_assert ~(hit : hit)
       match by_expr with
       | Some (Some expr) -> (
           match prefix_until ~hit ~eq ~target expr with
-          | Some prefix -> (
+          | Some prefix ->
               let assert_without_by =
                 mk ?loc:e.loc
                   (Tacexpr.TacAtom
@@ -635,6 +636,17 @@ and find_branch_prefix ~(hit : hit)
         | None -> loop (index + 1) rest)
   in
   loop 0 branches
+
+(* WIP: reconstructed state as the state if that alternative is attempted *)
+and prefix_until_tac_solve ~(hit : hit)
+    ~(eq : Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr -> bool)
+    ~(target : Tacexpr.raw_tactic_expr) (e : Tacexpr.raw_tactic_expr) =
+  match e.v with
+  | Tacexpr.TacSolve l -> (
+      match find_branch_prefix ~hit ~eq ~target l with
+      | None -> None
+      | Some (_, pre_k) -> Some pre_k)
+  | _ -> None
 
 and prefix_until_tac_thens ~(hit : hit)
     ~(eq : Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr -> bool)
@@ -714,6 +726,7 @@ and prefix_until ~(hit : hit)
     | Tacexpr.TacThens3parts _ ->
         prefix_until_tac_thens3_parts ~hit ~eq ~target e
     | Tacexpr.TacTry _ -> prefix_until_tac_try ~hit ~eq ~target e
+    | Tacexpr.TacSolve _ -> prefix_until_tac_solve ~hit ~eq ~target e
     | _ -> None
 
 let prefix_before ~eq ~target e = prefix_until ~hit:Before ~eq ~target e
