@@ -1489,7 +1489,7 @@ let is_apply_with_candidate (tacexpr : Ltac_plugin.Tacexpr.raw_tactic_expr) :
           match bind with
           | Tactypes.NoBindings -> false
           | Tactypes.ImplicitBindings _ -> true
-          | Tactypes.ExplicitBindings _ -> false)
+          | Tactypes.ExplicitBindings _ -> true)
         bindings
   | _ -> false
 

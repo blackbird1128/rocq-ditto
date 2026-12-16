@@ -52,6 +52,29 @@ let parse_diagnostic_into_apply_args (lemma_name : string)
       else None
   | _ -> None
 
+let set_provided_arguments (unbound_args : application_argument list)
+    (apply_args : Constrexpr.constr_expr list) : application_argument list =
+  let apply_args_mapped =
+    List.map
+      (fun arg -> (Constrexpr_utils.constrexpr_to_string arg, arg))
+      apply_args
+  in
+  let rec aux acc = function
+    | [] -> List.rev acc
+    | arg :: tail -> (
+        match arg with
+        | Inferred varname -> (
+            match
+              List.find_opt
+                (fun (apply_arg_str, _) -> String.equal apply_arg_str varname)
+                apply_args_mapped
+            with
+            | Some (_, apply_arg) -> aux (Supplied apply_arg :: acc) tail
+            | None -> aux (arg :: acc) tail)
+        | _ -> aux (arg :: acc) tail)
+  in
+  aux [] unbound_args
+
 let build_ltac_node (apply_prefix : string) (lemma_name : string) :
     (Syntax_node.t, Error.t) result =
   let ltac =
@@ -72,7 +95,7 @@ let rec fill_implicit_holes (args : application_argument list)
     (application_argument list, Error.t) result =
   match (args, implicit) with
   | args, [] -> Ok args
-  | [], _ :: _ -> Error.string_to_or_error "To much bindings provided"
+  | [], _ :: _ -> Error.string_to_or_error "Too much bindings provided"
   | Unresolved _ :: tail_args, imp :: tail_imp ->
       let* res = fill_implicit_holes tail_args tail_imp in
       Ok (Supplied imp :: res)
@@ -80,13 +103,43 @@ let rec fill_implicit_holes (args : application_argument list)
       let* res = fill_implicit_holes tail implicit in
       Ok (arg :: res)
 
+let fill_explicit_holes (args : application_argument list)
+    (explicit_binds : Constrexpr.constr_expr Tactypes.explicit_bindings) :
+    (application_argument list, Error.t) result =
+  let (named_pairs : (string * Constrexpr.constr_expr) list) =
+    List.filter_map
+      (fun (bind :
+             (Tactypes.quantified_hypothesis * Constrexpr.constr_expr) CAst.t)
+         ->
+        let quantifed_hyp, value = bind.v in
+        match quantifed_hyp with
+        | AnonHyp _ -> None
+        | NamedHyp ident -> Some (Names.Id.to_string ident.v, value))
+      explicit_binds
+  in
+  let rec aux acc = function
+    | [] -> List.rev acc
+    | arg :: tail -> (
+        match arg with
+        | Unresolved var_name | Inferred var_name -> (
+            match
+              List.find_opt
+                (fun (bind_name, _) -> String.equal bind_name var_name)
+                named_pairs
+            with
+            | Some (_, bind_value) -> aux (Supplied bind_value :: acc) tail
+            | None -> aux (arg :: acc) tail)
+        | _ -> aux (arg :: acc) tail)
+  in
+  Ok (aux [] args)
+
 let fill_args (args : application_argument list)
     (bindings : Constrexpr.constr_expr Tactypes.bindings) :
     (application_argument list, Error.t) result =
   match bindings with
   | NoBindings -> Ok args
   | ImplicitBindings implicit_binds -> fill_implicit_holes args implicit_binds
-  | ExplicitBindings _ -> Ok args
+  | ExplicitBindings explicit_binds -> fill_explicit_holes args explicit_binds
 
 let make_hole () :
     Constrexpr.constr_expr * Constrexpr.explicitation CAst.t option =
@@ -160,7 +213,7 @@ let analyse_apply_binding ~(token : Coq.Limits.Token.t)
     (application, Error.t) result =
   let _clear_flag, (lemma, _lemma_bindings) = binding in
 
-  let* lemma_qualid, args =
+  let* lemma_qualid, lemma_args =
     Constrexpr_utils.decompose_application lemma
     |> Option_utils.to_result
          ~none:(Error.string_to_or_error "Unsupported application expression")
@@ -170,7 +223,7 @@ let analyse_apply_binding ~(token : Coq.Limits.Token.t)
 
   let apply_before_str = Ltac.string_of_raw_tactic apply_before_tacexpr in
 
-  let args_str = List.map Constrexpr_utils.constrexpr_to_string args in
+  let args_str = List.map Constrexpr_utils.constrexpr_to_string lemma_args in
 
   let lemma_name_str = Libnames.string_of_qualid lemma_qualid in
   let lemma_with_args_str =
@@ -184,11 +237,14 @@ let analyse_apply_binding ~(token : Coq.Limits.Token.t)
     |> Result.map_error fst
   in
 
-  let* arguments =
+  let arguments_opt =
     parse_diagnostic_into_apply_args lemma_name_str diags
-    |> Option_utils.to_result
-         ~none:
-           (Error.string_to_or_error "Could not infer application arguments")
+    |> Option.map (fun arg_list -> set_provided_arguments arg_list lemma_args)
+  in
+  let* arguments =
+    Option_utils.to_result
+      ~none:(Error.string_to_or_error "Could not infer application arguments")
+      arguments_opt
   in
 
   Ok { lemma = lemma_qualid; arguments }
