@@ -588,18 +588,10 @@ let rec prefix_until_assert ~(hit : hit)
                         (e_flag, b_flag, Some None, intro_pattern, assert_term)))
               in
               (* the Some None is actually important for it to be treated as an assert *)
-              match hit with
-              | Before ->
-                  Some
-                    (mk ?loc:e.loc
-                       (Tacexpr.TacThens3parts
-                          (assert_without_by, [||], mk_idtac (), [||])))
-              | Include ->
-                  Some
-                    (mk ?loc:e.loc
-                       (Tacexpr.TacThens3parts
-                          (assert_without_by, [| prefix |], mk_idtac (), [||])))
-              )
+              Some
+                (mk ?loc:e.loc
+                   (Tacexpr.TacThens3parts
+                      (assert_without_by, [| prefix |], mk_idtac (), [||])))
           | None -> None)
       | _ -> None (* there is no by _ expr to explore *))
   | _ -> None

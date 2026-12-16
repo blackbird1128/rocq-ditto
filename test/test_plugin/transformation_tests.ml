@@ -143,6 +143,9 @@ let tests =
       (test_proof_transformation Transformations.eliminate_apply_with);
     test "ex_eliminate_apply_with_named.v" "test eliminating a named apply with"
       (test_proof_transformation Transformations.eliminate_apply_with);
+    test "ex_eliminate_apply_with_assert_prefix.v"
+      "test eliminating an apply with inside an assert"
+      (test_proof_transformation Transformations.eliminate_apply_with);
     test "ex_induction_to_destruct_simple.v"
       "test a simple replacement of induction by destruct"
       (test_proof_transformation
