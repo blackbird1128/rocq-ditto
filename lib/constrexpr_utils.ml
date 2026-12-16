@@ -4,6 +4,13 @@ let constrexpr_to_string (x : Constrexpr.constr_expr) : string =
   let pp = Ppconstr.pr_constr_expr env sigma x in
   Pp.string_of_ppcmds pp
 
+let constrexpr_of_string (repr : string) :
+    (Constrexpr.constr_expr, Error.t) result =
+  let parse_constr =
+    CErrors.to_result ~f:(Procq.parse_string Procq.Constr.constr_eoi)
+  in
+  parse_constr repr |> Result.map_error Error.of_iexn
+
 let get_cref_qualid (x : Constrexpr.constr_expr) : Libnames.qualid option =
   match x.v with Constrexpr.CRef (qualid, _) -> Some qualid | _ -> None
 

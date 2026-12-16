@@ -1,4 +1,5 @@
 val constrexpr_to_string : Constrexpr.constr_expr -> string
+val constrexpr_of_string : string -> (Constrexpr.constr_expr, Error.t) result
 val get_cref_qualid : Constrexpr.constr_expr -> Libnames.qualid option
 
 val get_fun_name_in_constrexpr :

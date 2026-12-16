@@ -99,6 +99,12 @@ let of_diagnostic (x : Lang.Diagnostic.t) : t =
   let err = tag_arg err ~tag:"range" x.range lang_range_to_sexp in
   tag_arg err ~tag:"severity" x.severity sexp_of_int
 
+let of_iexn (x : Exninfo.iexn) : t =
+  let _, info = x in
+  match Exninfo.get_backtrace info with
+  | Some backtrace -> of_string (Exninfo.backtrace_to_string backtrace)
+  | None -> of_string "Exception raised"
+
 let protect_to_result_with_feedback (r : ('a, 'b) Coq.Protect.E.t) :
     ('a * 'b Coq.Message.t list, t * 'b Coq.Message.t list) result =
   match r with
