@@ -146,6 +146,12 @@ let tests =
     test "ex_eliminate_apply_with_assert_prefix.v"
       "test eliminating an apply with inside an assert"
       (test_proof_transformation Transformations.eliminate_apply_with);
+    test "ex_apply_failed_prefix.v"
+      "skip failed prefixes and rewrite a later solve alternative"
+      (test_proof_transformation Transformations.eliminate_apply_with);
+    test "ex_intro_failed_prefix.v"
+      "skip failed replays before and including intro"
+      (test_proof_transformation Transformations.name_identifier_in_intro);
     test "ex_induction_to_destruct_simple.v"
       "test a simple replacement of induction by destruct"
       (test_proof_transformation

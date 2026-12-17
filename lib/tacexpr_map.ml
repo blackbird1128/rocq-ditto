@@ -732,6 +732,13 @@ and prefix_until ~(hit : hit)
 let prefix_before ~eq ~target e = prefix_until ~hit:Before ~eq ~target e
 let prefix_including ~eq ~target e = prefix_until ~hit:Include ~eq ~target e
 
+(* A prefix under [try] or [solve] can fail even when the whole tactic
+   succeeds. Skip that candidate and continue traversing the expression. *)
+let replay_prefix token ?selector state_before tacexpr ~target build =
+  Option.bind (build ~eq:( = ) ~target tacexpr) (fun prefix ->
+      Runner.run_raw_tactic_expr token ?selector state_before prefix
+      |> Result.to_option)
+
 let tacexpr_map_with_states (token : Coq.Limits.Token.t)
     ?(selector : Goal_select.t option)
     ?(is_candidate : Tacexpr.raw_tactic_expr -> bool = fun _ -> true)
@@ -741,27 +748,19 @@ let tacexpr_map_with_states (token : Coq.Limits.Token.t)
       Coq.State.t ->
       Tacexpr.raw_tactic_expr ->
       Tacexpr.raw_tactic_expr) : (Tacexpr.raw_tactic_expr, Error.t) result =
-  let ( let* ) = Result.bind in
   tacexpr_map_result
     (fun subexpr ->
       if not (is_candidate subexpr) then Ok subexpr
       else
-        match prefix_before ~eq:( = ) ~target:subexpr tacexpr with
+        let replay =
+          replay_prefix token ?selector state_before tacexpr ~target:subexpr
+        in
+        match replay prefix_before with
         | None -> Ok subexpr
-        | Some prefix_before -> (
-            match prefix_including ~eq:( = ) ~target:subexpr tacexpr with
+        | Some before -> (
+            match replay prefix_including with
             | None -> Ok subexpr
-            | Some prefix_including ->
-                let* sub_before =
-                  Runner.run_raw_tactic_expr token ?selector state_before
-                    prefix_before
-                in
-
-                let* sub_after =
-                  Runner.run_raw_tactic_expr token ?selector state_before
-                    prefix_including
-                in
-                Ok (f sub_before sub_after subexpr)))
+            | Some after -> Ok (f before after subexpr)))
     tacexpr
 
 let tacexpr_map_with_state_before (token : Coq.Limits.Token.t)
@@ -770,16 +769,14 @@ let tacexpr_map_with_state_before (token : Coq.Limits.Token.t)
     (state_before : Coq.State.t) (tacexpr : Tacexpr.raw_tactic_expr)
     (f : Coq.State.t -> Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr) :
     (Tacexpr.raw_tactic_expr, Error.t) result =
-  let ( let* ) = Result.bind in
   tacexpr_map_result
     (fun subexpr ->
       if not (is_candidate subexpr) then Ok subexpr
       else
-        match prefix_before ~eq:( = ) ~target:subexpr tacexpr with
+        match
+          replay_prefix token ?selector state_before tacexpr ~target:subexpr
+            prefix_before
+        with
         | None -> Ok subexpr
-        | Some prefix ->
-            let* before =
-              Runner.run_raw_tactic_expr token ?selector state_before prefix
-            in
-            Ok (f before subexpr))
+        | Some before -> Ok (f before subexpr))
     tacexpr

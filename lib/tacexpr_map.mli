@@ -58,7 +58,8 @@ val tacexpr_map_with_states :
 (** Map a [raw_tactic_expr] while automatically computing the state before and
     after the current subexpression when calling [f]. [f] is called only for
     subexpressions accepted by [is_candidate], which defaults to accepting every
-    subexpression. *)
+    subexpression. If either prefix fails to replay, skip [f] for that
+    subexpression and continue traversal. *)
 
 val tacexpr_map_with_state_before :
   Coq.Limits.Token.t ->
@@ -68,3 +69,5 @@ val tacexpr_map_with_state_before :
   Tacexpr.raw_tactic_expr ->
   (Coq.State.t -> Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr) ->
   (Tacexpr.raw_tactic_expr, Error.t) result
+(** Like [tacexpr_map_with_states], but only replay the prefix before each
+    candidate. Skip [f] if that replay fails. *)
