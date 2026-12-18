@@ -37,6 +37,7 @@ val concat_map_result :
   ('a -> ('b list, 'e) result) -> 'a list -> ('b list, 'e) result
 
 val map_option : ('a -> 'b option) -> 'a list -> 'b list option
+val expect_non_empty : 'a list -> ('a list, Error.t) result
 
 val map2_pad :
   ?pad1:'a option ->

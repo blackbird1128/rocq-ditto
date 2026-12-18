@@ -213,6 +213,11 @@ let map_option (f : 'a -> 'b option) (l : 'a list) : 'b list option =
   in
   aux [] l
 
+let expect_non_empty (l : 'a list) : ('a list, Error.t) result =
+  match l with
+  | [] -> Error.string_to_or_error "Expected a non-empty list2"
+  | _ -> Ok l
+
 let map2_pad ?(pad1 = None) ?(pad2 = None) (f : 'a -> 'b -> 'c) (l1 : 'a list)
     (l2 : 'b list) : 'c list =
   let rec aux (acc : 'c list) (l1 : 'a list) (l2 : 'b list) =
