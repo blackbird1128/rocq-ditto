@@ -129,6 +129,15 @@ let tests =
     test "ex_explicit_apply_comma1.v"
       "test explicit apply with multiple lemmas supplied"
       (test_proof_transformation Transformations.explicit_apply);
+    test "ex_explicit_apply_identic_tactics.v"
+      "test explicit apply with two identical tactics"
+      (test_proof_transformation Transformations.explicit_apply);
+    test "ex_explicit_apply_different_diags.v"
+      "test explicit apply with two different diagnostics"
+      (test_proof_transformation Transformations.explicit_apply);
+    test "ex_explicit_apply_equivalent_diags.v"
+      "make apply explicit when both goals infer the same arguments"
+      (test_proof_transformation Transformations.explicit_apply);
     test "ex_eliminate_apply_with_simple.v"
       "test eliminating apply with in a simple case"
       (test_proof_transformation Transformations.eliminate_apply_with);
@@ -148,6 +157,15 @@ let tests =
       (test_proof_transformation Transformations.eliminate_apply_with);
     test "ex_apply_failed_prefix.v"
       "skip failed prefixes and rewrite a later solve alternative"
+      (test_proof_transformation Transformations.eliminate_apply_with);
+    test "ex_eliminate_apply_with_second_branch.v"
+      "test eliminating apply in the second branch of a tactic"
+      (test_proof_transformation Transformations.eliminate_apply_with);
+    test "ex_eliminate_apply_with_agreeing_diags.v"
+      "test eliminating apply with two agreeing diags after split"
+      (test_proof_transformation Transformations.eliminate_apply_with);
+    test "ex_eliminate_apply_with_goal_select.v"
+      "test eliminating apply with inside a goal selector"
       (test_proof_transformation Transformations.eliminate_apply_with);
     test "ex_intro_failed_prefix.v"
       "skip failed replays before and including intro"
