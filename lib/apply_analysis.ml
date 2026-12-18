@@ -32,25 +32,23 @@ let parse_argument (arg : string) : application_argument =
   | None -> Inferred arg
 
 let parse_diagnostic_into_apply_args (lemma_name : string)
-    (diags : Lang.Diagnostic.t list) : application_argument list option =
-  match diags with
-  | [ diag ] ->
-      let tactic_diagnostic_repr = Pp.string_of_ppcmds diag.message in
-      if
-        String.starts_with ~prefix:"(" tactic_diagnostic_repr
-        && String.ends_with ~suffix:")" tactic_diagnostic_repr
-      then
-        let contents =
-          String_utils.remove_prefix ~prefix:"(" tactic_diagnostic_repr
-          |> String_utils.remove_suffix ~suffix:")"
-        in
+    (diag : Lang.Diagnostic.t) : (application_argument list, Error.t) result =
+  let tactic_diagnostic_repr = Pp.string_of_ppcmds diag.message in
+  if
+    String.starts_with ~prefix:"(" tactic_diagnostic_repr
+    && String.ends_with ~suffix:")" tactic_diagnostic_repr
+  then
+    let contents =
+      String_utils.remove_prefix ~prefix:"(" tactic_diagnostic_repr
+      |> String_utils.remove_suffix ~suffix:")"
+    in
 
-        match String_utils.split_words contents with
-        | name :: args when String.equal name lemma_name ->
-            Some (List.map parse_argument args)
-        | _ -> None
-      else None
-  | _ -> None
+    match String_utils.split_words contents with
+    | name :: args when String.equal name lemma_name ->
+        Ok (List.map parse_argument args)
+    | _ -> Error.string_to_or_error "Error parsing lemma arguments"
+  else
+    Error.format_to_or_error "Malformed diagnostic: %S" tactic_diagnostic_repr
 
 let set_provided_arguments (unbound_args : application_argument list)
     (apply_args : Constrexpr.constr_expr list) : application_argument list =
@@ -75,8 +73,8 @@ let set_provided_arguments (unbound_args : application_argument list)
   in
   aux [] unbound_args
 
-let build_ltac_node (apply_prefix : string) (lemma_name : string) :
-    (Syntax_node.t, Error.t) result =
+let build_ltac_tacexpr (apply_prefix : string) (lemma_name : string) :
+    (Tacexpr.raw_tactic_expr, Error.t) result =
   let ltac =
     Printf.sprintf
       "%s;[..| lazymatch goal with\n\
@@ -88,7 +86,7 @@ let build_ltac_node (apply_prefix : string) (lemma_name : string) :
        end]."
       apply_prefix lemma_name
   in
-  Syntax_node.syntax_node_of_string ltac Code_point.dummy
+  Syntax_node.string_to_raw_tactic_expr ltac
 
 let rec fill_implicit_holes (args : application_argument list)
     (implicit : Constrexpr.constr_expr list) :
@@ -207,10 +205,11 @@ let make_apply_constrexpr (qualid : Libnames.qualid)
   | [] -> apply_cref
   | _ -> Constrexpr.CApp (apply_cref, args) |> CAst.make
 
-let analyse_apply_binding ~(token : Coq.Limits.Token.t)
-    ~(state_before : Coq.State.t) ~(eflag : bool)
-    ~(previous_bindings : binding list) (binding : binding) :
-    (application, Error.t) result =
+let analyse_apply_binding
+    ~(run_probe :
+       Tacexpr.raw_tactic_expr -> (Lang.Diagnostic.t list, Error.t) result)
+    ~(eflag : bool) ~(previous_bindings : binding list) (binding : binding) :
+    (application list, Error.t) result =
   let _clear_flag, (lemma, _lemma_bindings) = binding in
 
   let* lemma_qualid, lemma_args =
@@ -230,21 +229,24 @@ let analyse_apply_binding ~(token : Coq.Limits.Token.t)
     "(" ^ lemma_name_str ^ " " ^ String.concat " " args_str ^ ")"
   in
 
-  let* ltac_node = build_ltac_node apply_before_str lemma_with_args_str in
+  let* ltac_tacexpr = build_ltac_tacexpr apply_before_str lemma_with_args_str in
 
-  let* _, diags =
-    Runner.run_node_with_diagnostics token state_before ltac_node
-    |> Result.map_error fst
-  in
+  let* diags = run_probe ltac_tacexpr in
 
-  let arguments_opt =
-    parse_diagnostic_into_apply_args lemma_name_str diags
-    |> Option.map (fun arg_list -> set_provided_arguments arg_list lemma_args)
-  in
   let* arguments =
-    Option_utils.to_result
-      ~none:(Error.string_to_or_error "Could not infer application arguments")
-      arguments_opt
+    List_utils.map_result
+      (parse_diagnostic_into_apply_args lemma_name_str)
+      diags
   in
 
-  Ok { lemma = lemma_qualid; arguments }
+  let applications =
+    List.map
+      (fun args ->
+        let arguments = set_provided_arguments args lemma_args in
+        { lemma = lemma_qualid; arguments })
+      arguments
+  in
+
+  match applications with
+  | [] -> Error.string_to_or_error "No applications inferred"
+  | _ -> Ok applications

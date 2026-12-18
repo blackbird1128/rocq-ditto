@@ -1527,40 +1527,45 @@ let proof_contains_candidate (is_candidate : Tacexpr.raw_tactic_expr -> bool)
     (Proof.all_nodes p)
 
 let rewrite_apply_binding (strategy : apply_strategy)
-    ~(token : Coq.Limits.Token.t) ~(state_before : Coq.State.t) ~(eflag : bool)
-    ~bindings ~(i : int) (binding : Apply_analysis.binding) :
+    ~(run_probe :
+       Tacexpr.raw_tactic_expr -> (Lang.Diagnostic.t list, Error.t) result)
+    ~(eflag : bool) ~bindings ~(i : int) (binding : Apply_analysis.binding) :
     (Apply_analysis.binding, Error.t) result =
   let clear_flag, (_, lemma_bindings) = binding in
 
   let previous_bindings = List_utils.take i bindings in
-  let* { lemma = lemma_qualid; arguments } =
-    Apply_analysis.analyse_apply_binding ~token ~state_before ~eflag
-      ~previous_bindings binding
+  let* lemmas_constructions =
+    Apply_analysis.analyse_apply_binding ~run_probe ~eflag ~previous_bindings
+      binding
   in
 
-  let* filled_args = Apply_analysis.fill_args arguments lemma_bindings in
-
-  let* explicit_args = filled_args |> strategy.reconstructs_arguments in
-
-  let application =
-    Apply_analysis.make_apply_constrexpr lemma_qualid explicit_args
+  let reconstruct ({ lemma; arguments } : Apply_analysis.application) =
+    let* filled_args = Apply_analysis.fill_args arguments lemma_bindings in
+    let* explicit_args = strategy.reconstructs_arguments filled_args in
+    Ok (Apply_analysis.make_apply_constrexpr lemma explicit_args)
   in
 
-  Ok (clear_flag, (application, Tactypes.NoBindings))
+  let* applications = List_utils.map_result reconstruct lemmas_constructions in
+
+  match applications with
+  | [] -> Error.string_to_or_error "No applications inferred"
+  | first :: rest ->
+      if List.for_all (Constrexpr_ops.constr_expr_eq first) rest then
+        Ok (clear_flag, (first, Tactypes.NoBindings))
+      else Error.string_to_or_error "Inconsistent reconstructed applications"
 
 let map_apply_in_tacexpr (strategy : apply_strategy)
-    (state_before : Coq.State.t) (tacexpr : Ltac_plugin.Tacexpr.raw_tactic_expr)
-    : Ltac_plugin.Tacexpr.raw_tactic_expr =
+    ~(run_probe :
+       Tacexpr.raw_tactic_expr -> (Lang.Diagnostic.t list, Error.t) result)
+    (tacexpr : Tacexpr.raw_tactic_expr) : Ltac_plugin.Tacexpr.raw_tactic_expr =
   let open Ltac_plugin in
-  let token = Coq.Limits.Token.create () in
-
   match tacexpr.v with
   | Tacexpr.TacAtom (TacApply (true, eflag, bindings, [])) ->
       let new_bindings =
         List.mapi
           (fun i binding ->
-            rewrite_apply_binding strategy ~token ~state_before ~eflag ~bindings
-              ~i binding
+            rewrite_apply_binding strategy ~run_probe ~eflag ~bindings ~i
+              binding
             |> Result.value ~default:binding)
           bindings
       in
@@ -1575,12 +1580,31 @@ let rewrite_apply_in_node (strategy : apply_strategy)
   | None -> Ok node
   | Some tacexpr ->
       let selector_view = Syntax_node.get_goal_selector_opt node in
-      let selector = Option.map Goal_select_view.to_goal_select selector_view in
-      let* new_tacexpr =
-        Tacexpr_map.tacexpr_map_with_state_before token ?selector
-          ~is_candidate:strategy.is_candidate state_before tacexpr
-          (map_apply_in_tacexpr strategy)
+      let run_probe ~target injected =
+        let* prefix =
+          Tacexpr_map.prefix_inject ~eq:( = ) ~target ~injected tacexpr
+          |> Option_utils.to_result
+               ~none:(Error.string_to_or_error "Cannot construct prefix in")
+        in
+        let node =
+          Syntax_node.raw_tactic_expr_to_syntax_node ?selector:selector_view
+            prefix Code_point.dummy
+        in
+        Runner.run_node_with_diagnostics token state_before node
+        |> Result.map snd |> Result.map_error fst
       in
+
+      let new_tacexpr =
+        Tacexpr_map.tacexpr_map
+          (fun subexpr ->
+            if strategy.is_candidate subexpr then
+              map_apply_in_tacexpr strategy
+                ~run_probe:(run_probe ~target:subexpr)
+                subexpr
+            else subexpr)
+          tacexpr
+      in
+
       if new_tacexpr = tacexpr then Ok node
       else
         Ok
