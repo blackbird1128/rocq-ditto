@@ -44,6 +44,13 @@ val prefix_including :
   Tacexpr.raw_tactic_expr ->
   Tacexpr.raw_tactic_expr option
 
+val prefix_inject :
+  eq:(Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr -> bool) ->
+  target:Tacexpr.raw_tactic_expr ->
+  injected:Tacexpr.raw_tactic_expr ->
+  Tacexpr.raw_tactic_expr ->
+  Tacexpr.raw_tactic_expr option
+
 val tacexpr_map_with_states :
   Coq.Limits.Token.t ->
   ?selector:Goal_select.t ->

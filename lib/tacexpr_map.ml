@@ -561,10 +561,6 @@ let is_transparent_for_schedule (e : Tacexpr.raw_tactic_expr) : bool =
   | Tacexpr.TacSolve _ -> true
   | _ -> false
 
-type hit =
-  | Before (* stop right before target: idtac *)
-  | Include (* include the target itself *)
-
 let focus_to_prefix (k : int) (prefix : Tacexpr.raw_tactic_expr)
     (branches : Tacexpr.raw_tactic_expr list) =
   List.mapi
@@ -572,16 +568,18 @@ let focus_to_prefix (k : int) (prefix : Tacexpr.raw_tactic_expr)
       if i = k then prefix else mk_idtac ?loc:expr.loc ())
     branches
 
-let rec prefix_until_assert ~(hit : hit)
+let rec prefix_map_assert
     ~(eq : Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr -> bool)
-    ~(target : Tacexpr.raw_tactic_expr) (e : Tacexpr.raw_tactic_expr) =
+    ~(target : Tacexpr.raw_tactic_expr)
+    (f : Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr)
+    (e : Tacexpr.raw_tactic_expr) =
   match e.v with
   | Tacexpr.TacAtom
       (Tacexpr.TacAssert (e_flag, b_flag, by_expr, intro_pattern, assert_term))
     -> (
       match by_expr with
       | Some (Some expr) -> (
-          match prefix_until ~hit ~eq ~target expr with
+          match prefix_map ~eq ~target f expr with
           | Some prefix ->
               let assert_without_by =
                 mk ?loc:e.loc
@@ -598,19 +596,21 @@ let rec prefix_until_assert ~(hit : hit)
       | _ -> None (* there is no by _ expr to explore *))
   | _ -> None
 
-and prefix_until_tac_try ~(hit : hit)
+and prefix_map_tac_try
     ~(eq : Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr -> bool)
-    ~(target : Tacexpr.raw_tactic_expr) (e : Tacexpr.raw_tactic_expr) =
-  match e.v with
-  | Tacexpr.TacTry t -> prefix_until ~hit ~eq ~target t
-  | _ -> None
+    ~(target : Tacexpr.raw_tactic_expr)
+    (f : Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr)
+    (e : Tacexpr.raw_tactic_expr) =
+  match e.v with Tacexpr.TacTry t -> prefix_map ~eq ~target f t | _ -> None
 
-and prefix_until_tac_then ~(hit : hit)
+and prefix_map_tac_then
     ~(eq : Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr -> bool)
-    ~(target : Tacexpr.raw_tactic_expr) (e : Tacexpr.raw_tactic_expr) =
+    ~(target : Tacexpr.raw_tactic_expr)
+    (f : Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr)
+    (e : Tacexpr.raw_tactic_expr) =
   match e.v with
   | Tacexpr.TacThen (a, b) -> (
-      match prefix_until ~hit ~eq ~target a with
+      match prefix_map ~eq ~target f a with
       | Some pre_a ->
           (* We’re still “in a”: b hasn’t started yet *)
           Some
@@ -618,48 +618,53 @@ and prefix_until_tac_then ~(hit : hit)
             |> simplify)
       | None -> (
           (* Not in a => must be in b *)
-          match prefix_until ~hit ~eq ~target b with
+          match prefix_map ~eq ~target f b with
           | Some pre_b ->
               Some (mk ?loc:e.loc (Tacexpr.TacThen (a, pre_b)) |> simplify)
           | None -> None))
   | _ -> None
 
-and find_branch_prefix ~(hit : hit)
+and find_branch_prefix
     ~(eq : Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr -> bool)
     ~(target : Tacexpr.raw_tactic_expr)
+    (f : Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr)
     (branches : Tacexpr.raw_tactic_expr list) =
   let rec loop index = function
     | [] -> None
     | branch :: rest -> (
-        match prefix_until ~hit ~eq ~target branch with
+        match prefix_map ~eq ~target f branch with
         | Some prefix -> Some (index, prefix)
         | None -> loop (index + 1) rest)
   in
   loop 0 branches
 
 (* WIP: reconstructed state as the state if that alternative is attempted *)
-and prefix_until_tac_solve ~(hit : hit)
+and prefix_map_tac_solve
     ~(eq : Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr -> bool)
-    ~(target : Tacexpr.raw_tactic_expr) (e : Tacexpr.raw_tactic_expr) =
+    ~(target : Tacexpr.raw_tactic_expr)
+    (f : Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr)
+    (e : Tacexpr.raw_tactic_expr) =
   match e.v with
   | Tacexpr.TacSolve l -> (
-      match find_branch_prefix ~hit ~eq ~target l with
+      match find_branch_prefix ~eq ~target f l with
       | None -> None
       | Some (_, pre_k) -> Some pre_k)
   | _ -> None
 
-and prefix_until_tac_thens ~(hit : hit)
+and prefix_map_tac_thens
     ~(eq : Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr -> bool)
-    ~(target : Tacexpr.raw_tactic_expr) (e : Tacexpr.raw_tactic_expr) =
+    ~(target : Tacexpr.raw_tactic_expr)
+    (f : Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr)
+    (e : Tacexpr.raw_tactic_expr) =
   match e.v with
   | Tacexpr.TacThens (t, branches) -> (
-      match prefix_until ~hit ~eq ~target t with
+      match prefix_map ~eq ~target f t with
       | Some pre_t ->
           (* If the target is in [t], the correct prefix is just [pre_t].
                Building TacThens(pre_t, holes) may be ill-typed (goal mismatch). *)
           Some pre_t
       | None -> (
-          match find_branch_prefix ~hit ~eq ~target branches with
+          match find_branch_prefix ~eq ~target f branches with
           | None -> None
           | Some (k, pre_k) ->
               let branches' = focus_to_prefix k pre_k branches in
@@ -667,9 +672,11 @@ and prefix_until_tac_thens ~(hit : hit)
           ))
   | _ -> None
 
-and prefix_until_tac_thens3_parts ~(hit : hit)
+and prefix_map_tac_thens3_parts
     ~(eq : Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr -> bool)
-    ~(target : Tacexpr.raw_tactic_expr) (e : Tacexpr.raw_tactic_expr) =
+    ~(target : Tacexpr.raw_tactic_expr)
+    (f : Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr)
+    (e : Tacexpr.raw_tactic_expr) =
   let rebuild t first middle last =
     Some
       (mk ?loc:e.loc (Tacexpr.TacThens3parts (t, first, middle, last))
@@ -683,21 +690,21 @@ and prefix_until_tac_thens3_parts ~(hit : hit)
 
   match e.v with
   | Tacexpr.TacThens3parts (t, first, middle, rest) -> (
-      match prefix_until ~hit ~eq ~target t with
+      match prefix_map ~eq ~target f t with
       | Some pre_t -> Some pre_t
       | None -> (
           let first_l = Array.to_list first in
-          match find_branch_prefix ~hit ~eq ~target first_l with
+          match find_branch_prefix ~eq ~target f first_l with
           | Some (k, pre_k) ->
               let first = focus_to_prefix k pre_k first_l |> Array.of_list in
               rebuild t first (mk_idtac ()) (idtac_array rest)
           | None -> (
-              match prefix_until ~hit ~eq ~target middle with
+              match prefix_map ~eq ~target f middle with
               | Some pre_middle ->
                   rebuild t (idtac_array first) pre_middle (idtac_array rest)
               | None -> (
                   let rest_l = Array.to_list rest in
-                  match find_branch_prefix ~hit ~eq ~target rest_l with
+                  match find_branch_prefix ~eq ~target f rest_l with
                   | Some (k, pre_k) ->
                       let rest =
                         focus_to_prefix k pre_k rest_l |> Array.of_list
@@ -710,27 +717,31 @@ and prefix_until_tac_thens3_parts ~(hit : hit)
     state as the original would *just before executing [target] in [e] if [hit]
     is [Before] and after executing [target] if [hit] is [Include]*. Returns
     None if [target] is not found (or is inside an opaque tactic). *)
-and prefix_until ~(hit : hit)
+
+and prefix_map
     ~(eq : Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr -> bool)
-    ~(target : Tacexpr.raw_tactic_expr) (e : Tacexpr.raw_tactic_expr) :
-    Tacexpr.raw_tactic_expr option =
-  if eq e target then
-    Some (match hit with Before -> mk_idtac ?loc:e.loc () | Include -> e)
+    ~(target : Tacexpr.raw_tactic_expr)
+    (f : Tacexpr.raw_tactic_expr -> Tacexpr.raw_tactic_expr)
+    (e : Tacexpr.raw_tactic_expr) : Tacexpr.raw_tactic_expr option =
+  if eq e target then Some (f e)
   else if not (is_transparent_for_schedule e) then None
   else
     match e.v with
-    | Tacexpr.TacAtom (Tacexpr.TacAssert _) ->
-        prefix_until_assert ~hit ~eq ~target e
-    | Tacexpr.TacThen _ -> prefix_until_tac_then ~hit ~eq ~target e
-    | Tacexpr.TacThens _ -> prefix_until_tac_thens ~hit ~eq ~target e
-    | Tacexpr.TacThens3parts _ ->
-        prefix_until_tac_thens3_parts ~hit ~eq ~target e
-    | Tacexpr.TacTry _ -> prefix_until_tac_try ~hit ~eq ~target e
-    | Tacexpr.TacSolve _ -> prefix_until_tac_solve ~hit ~eq ~target e
+    | Tacexpr.TacAtom (Tacexpr.TacAssert _) -> prefix_map_assert ~eq ~target f e
+    | Tacexpr.TacThen _ -> prefix_map_tac_then ~eq ~target f e
+    | Tacexpr.TacThens _ -> prefix_map_tac_thens ~eq ~target f e
+    | Tacexpr.TacThens3parts _ -> prefix_map_tac_thens3_parts ~eq ~target f e
+    | Tacexpr.TacTry _ -> prefix_map_tac_try ~eq ~target f e
+    | Tacexpr.TacSolve _ -> prefix_map_tac_solve ~eq ~target f e
     | _ -> None
 
-let prefix_before ~eq ~target e = prefix_until ~hit:Before ~eq ~target e
-let prefix_including ~eq ~target e = prefix_until ~hit:Include ~eq ~target e
+let prefix_before ~eq ~target e =
+  prefix_map ~eq ~target (fun _ -> mk_idtac ()) e
+
+let prefix_including ~eq ~target e = prefix_map ~eq ~target Fun.id e
+
+let prefix_inject ~eq ~target ~injected e =
+  prefix_map ~eq ~target (fun _ -> injected) e
 
 (* A prefix under [try] or [solve] can fail even when the whole tactic
    succeeds. Skip that candidate and continue traversing the expression. *)
